@@ -1,0 +1,396 @@
+<!doctype html><html lang="zh-Hant"><head>
+<script>/* 研發站橋接：讓「頁內分頁切換、下載、列印」在整合網站裡也能用。
+   線上版（ONLINE=true）的瀏覽框不准直接下載和列印，所以改請外層網站代為存檔；列印改成 A4 1:1 PDF。 */
+(()=>{
+const ONLINE=false;
+const $=i=>document.getElementById(i);
+let ev='';
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data)return;
+  if(e.data.ptEv&&window.__qd){if(window.__qd.EV!==e.data.ptEv)window.__qd.setEvent(e.data.ptEv);ev=e.data.ptEv;}
+  if(e.data.ptTab){   /* 直接開某個分頁：先關掉開場和說明，手機把面板打開 */
+    if($('intro')&&!$('intro').classList.contains('hidden')&&$('btnStart'))$('btnStart').click();
+    if($('help'))$('help').classList.add('hidden');
+    if($('panel')&&$('panel').classList.contains('closed')&&$('btnPanel'))$('btnPanel').click();
+    const b=document.querySelector('.tabbtn[data-tab="'+e.data.ptTab+'"]');if(b)b.click();
+  }
+});
+/* 在模擬器裡切換清道達人／三分高手時，上方選單跟著換 */
+setInterval(()=>{if(ev&&window.__qd&&window.__qd.EV!==ev){ev=window.__qd.EV;parent.postMessage({ptEvIs:ev},'*');}},400);
+const bytes=url=>{const i=url.indexOf(','),b=url.slice(i+1);
+  if(!/;base64/.test(url.slice(0,i)))return new TextEncoder().encode(decodeURIComponent(b));
+  const s=atob(b),u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k);return u;};
+const click=HTMLAnchorElement.prototype.click;
+/* data: 網址在有些瀏覽器會丟掉中文檔名，一律改用 Blob */
+HTMLAnchorElement.prototype.click=function(){
+  if(!(this.download&&this.href.startsWith('data:')))return click.call(this);
+  if(ONLINE)return send(this.download,bytes(this.href));
+  const type=this.href.slice(5).split(/[;,]/)[0],u=URL.createObjectURL(new Blob([bytes(this.href)],{type}));
+  this.href=u;click.call(this);setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+if(!ONLINE)return;
+function send(filename,data){parent.postMessage({ptSave:{filename,data}},'*');}
+/* 一頁 A4 PDF：300 dpi 圖，頁面固定 210×297 mm，印 100% 就是 1:1 */
+function pdf(jpg,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let n=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);n+=u.length;};
+  const obj=(i,x)=>{off[i]=n;add(i+' 0 obj\n');add(x);};
+  const W=(210/25.4*72).toFixed(3),H=(297/25.4*72).toFixed(3),c='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  obj(4,'<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream\nendobj\n');
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  const out=new Uint8Array(n);let p=0;for(const u of parts){out.set(u,p);p+=u.length;}return out;
+}
+window.open=()=>{let html='';return {document:{write(t){html+=t;},close(){
+  const svg=(html.match(/<svg[\s\S]*?<\/svg>/)||[])[0],name=(html.match(/<title>([^<]*)/)||[])[1]||'製作圖';if(!svg)return;
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    send(name+'.pdf',pdf(bytes(c.toDataURL('image/jpeg',.93)),c.width,c.height));};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}}};};
+addEventListener('DOMContentLoaded',()=>{const b=$('btnFabPrint');if(b)b.textContent='⬇ 下載 PDF（列印用）';});
+})();
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body><title>三分高手落點模擬</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Share+Tech+Mono&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* 版面：左側發射方式＋參數；右側側視彈道（大）、俯視落點＋統計、仰角掃描圖。單一深色球場主題 */
+:root{
+  --bg:#08100d; --panel:#0f1a16; --panel2:#13221c; --line:#1f3a2f; --fg:#e2efe8; --mut:#8fa99c;
+  --acc:#fb923c; --in:#4ade80; --short:#f87171; --long:#fbbf24; --side:#c084fc; --court:#14532d;
+  --f-disp:"Orbitron","Noto Sans TC",sans-serif; --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-mono:"Share Tech Mono","Noto Sans TC",ui-monospace,monospace; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--f-body);font-size:14px;line-height:1.55;margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 28px}
+.hud{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:12px}
+.hud h1{font-family:var(--f-disp);font-size:clamp(17px,2.4vw,22px);margin:0;letter-spacing:.05em}
+.hud h1 b{color:var(--acc)}
+.hud .ver{font-family:var(--f-mono);color:var(--mut);font-size:13px}
+.hud p{margin:0;color:var(--mut);flex-basis:100%;max-width:80ch}
+.layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:980px){.layout{grid-template-columns:minmax(0,1fr)}}
+.panel,.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.panel{display:flex;flex-direction:column;gap:16px}
+h3{margin:0 0 8px;font-family:var(--f-disp);font-size:12px;letter-spacing:.14em;color:var(--mut);font-weight:500}
+.types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.tb{font-family:var(--f-body);font-size:13px;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer;text-align:left}
+.tb small{display:block;color:var(--mut);font-size:11px}
+.tb.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.tb:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center;margin-bottom:6px}
+.row label{font-size:13px}
+.row output{font-family:var(--f-mono);font-size:13px;color:var(--acc);font-variant-numeric:tabular-nums}
+.row input{grid-column:1/-1;width:100%;accent-color:var(--acc)}
+.row.hide{display:none}
+.note{font-size:12.5px;color:var(--mut);margin:0}
+.tip{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px}
+.tip b{color:var(--acc)}
+.main{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font-family:var(--f-body);font-size:13px;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+.btn.pri{background:#9a3412;border-color:var(--acc);color:#fff7ed;font-weight:700}
+canvas{display:block;width:100%;border-radius:8px;background:#0b1511;border:1px solid var(--line)}
+#cvSide{aspect-ratio:2.3/1}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+#cvTop{aspect-ratio:1.5/1}
+#cvScan{aspect-ratio:3.4/1}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.st{background:var(--panel2);border-radius:8px;padding:8px 10px}
+.st span{display:block;font-size:12px;color:var(--mut)}
+.st b{font-family:var(--f-mono);font-size:20px;font-weight:400;font-variant-numeric:tabular-nums}
+.big{grid-column:1/-1}
+.big b{font-size:30px;color:var(--in)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.cardh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.cardh h2{margin:0;font-size:15px}
+details{font-size:12.5px;color:var(--mut)} details summary{cursor:pointer;color:var(--fg)}
+details ul{padding-left:18px;margin:6px 0 0}
+</style>
+
+<header class="hud">
+  <h1>三分高手 <b>落點模擬</b></h1><span class="ver">SHOT SIM v1.0</span>
+  <p>選一種發射方式，設定每一發的誤差（能量、角度、左右），模擬連射 100 發，看有幾發進箱。下方的仰角掃描會找出「最不怕誤差」的仰角。誤差值是預設的估計，請用實測結果校正。</p>
+</header>
+
+<div class="layout">
+  <aside class="panel">
+    <div>
+      <h3>發射方式</h3>
+      <div class="types" id="types"></div>
+    </div>
+    <div class="tip" id="tip"></div>
+    <div>
+      <h3>發射設定</h3>
+      <div id="fmShot"></div>
+    </div>
+    <div>
+      <h3>每一發的誤差（標準差）</h3>
+      <div id="fmErr"></div>
+    </div>
+    <div>
+      <h3>場地</h3>
+      <div id="fmField"></div>
+    </div>
+    <details>
+      <summary>模型說明</summary>
+      <ul>
+        <li>乒乓球 2.7 g、直徑 40 mm，計入空氣阻力（Cd 0.5）與旋轉造成的馬格努斯力。上旋會讓球往下沉，下旋會讓球往上飄。</li>
+        <li>出口速度會自動算成「剛好落在箱子中間」，所以只要改仰角、高度、誤差。</li>
+        <li>判定：球心越過前擋板時要高於擋板（15 cm）＋半徑；撞到背板但低於背板頂就算進；左右要在箱子 14 cm 內。</li>
+        <li>高塔擊球：打擊點偏離球心會同時改變出球角度和旋轉。偏 1 mm，角度大約偏 2°。</li>
+        <li>斜軌型：假設球沿斜軌滾出，會帶明顯上旋。</li>
+        <li>預設誤差值是估計值。實測方法：同一設定射 20 發，量每發落點，算標準差再回填。</li>
+      </ul>
+    </details>
+  </aside>
+
+  <main class="main">
+    <section class="card">
+      <div class="cardh"><h2>側視彈道</h2>
+        <div class="ctrl"><button class="btn pri" id="bFire">▶ 連射 100 發</button><button class="btn" id="bSeed">換一組亂數</button></div></div>
+      <canvas id="cvSide"></canvas>
+      <div class="legend"><span><i style="background:var(--in)"></i>進箱</span><span><i style="background:var(--short)"></i>太近（撞擋板）</span><span><i style="background:var(--long)"></i>太遠（飛過背板）</span><span><i style="background:var(--side)"></i>左右偏出</span><span><i style="background:var(--acc)"></i>標準彈道</span></div>
+    </section>
+    <div class="two">
+      <section class="card">
+        <div class="cardh"><h2>俯視落點（目標箱＋左右兩格）</h2></div>
+        <canvas id="cvTop"></canvas>
+      </section>
+      <section class="card">
+        <div class="cardh"><h2>結果</h2></div>
+        <div class="stats" id="stats"></div>
+      </section>
+    </div>
+    <section class="card">
+      <div class="cardh"><h2>仰角掃描：哪個角度最不怕誤差</h2><button class="btn" id="bBest">套用最佳仰角</button></div>
+      <canvas id="cvScan"></canvas>
+      <p class="note" id="scanNote" style="margin-top:8px"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+/* ===== 物理常數（SI） ===== */
+const G=9.81, R=0.02, MASS=0.0027, RHO=1.2, CD=0.5, AREA=Math.PI*R*R;
+const KD=0.5*RHO*CD*AREA/MASS, KM=0.5*RHO*AREA/MASS;
+
+const TYPES={
+  catapult:{name:'投石機',sub:'現行籃子臂',h:25,th:40,sE:6,sTh:4,sYaw:2,sB:-0.15,sS:0.05,sD:0,
+    tip:'<b>主要誤差：放手時機。</b>球什麼時候離開籃子每次都不同，角度誤差大；籃子帶著球轉，還會讓球帶上旋。'},
+  rail:{name:'斜軌彈匣型',sub:'照片一',h:20,th:35,sE:5,sTh:2,sYaw:1.5,sB:-0.6,sS:0.15,sD:0,
+    tip:'<b>主要誤差：滾動造成的上旋。</b>球沿斜軌滾出會強烈上旋，飛行中往下沉。上旋量固定時可以用速度補償，但上旋大小每次不同就會飄。'},
+  striker:{name:'高塔擊球型',sub:'照片二',h:45,th:25,sE:3,sTh:1,sYaw:1,sB:0,sS:0,sD:1.5,
+    tip:'<b>主要誤差：打擊點。</b>擺臂打到球心上下 1 mm，出球角度就差約 2°，還會帶旋轉。托盤要讓球每次停在同一點，擊球面高度要對準球心。出手點高是優勢。'},
+  plunger:{name:'活塞砲管',sub:'建議方案',h:20,th:40,sE:4,sTh:0.7,sYaw:0.7,sB:0,sS:0.03,sD:0,
+    tip:'<b>主要誤差：橡皮筋能量。</b>球在管內，角度幾乎固定，也不太會旋轉。每次拉到同一位置，能量就一致；橡皮筋疲乏要定期更換。'}
+};
+let type='plunger';
+const F={D:90,depth:12,wallH:15,backH:30,binW:14,aim:1.0};
+let seed=7;
+
+/* ===== 表單 ===== */
+function slider(host,obj,k,l,min,max,step,u,onCh,cls){
+  const r=document.createElement('div');r.className='row'+(cls?' '+cls:'');const id='s_'+host+'_'+k;
+  r.innerHTML=`<label for="${id}">${l}</label><output>${obj[k]} ${u}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${obj[k]}">`;
+  r.querySelector('input').addEventListener('input',e=>{obj[k]=parseFloat(e.target.value);r.querySelector('output').textContent=obj[k]+' '+u;onCh();});
+  $(host).appendChild(r);return r;
+}
+function buildForms(){
+  const t=TYPES[type];$('fmShot').innerHTML='';$('fmErr').innerHTML='';
+  slider('fmShot',t,'th','仰角',10,75,0.5,'°',changed);
+  slider('fmShot',t,'h','出手高度（離地）',10,70,1,'cm',changed);
+  slider('fmErr',t,'sE','能量誤差',0,15,0.5,'%',changed);
+  slider('fmErr',t,'sTh','角度誤差',0,8,0.1,'°',changed);
+  slider('fmErr',t,'sYaw','發射器左右誤差',0,5,0.1,'°',changed);
+  slider('fmErr',F,'aim','車身瞄準誤差',0,5,0.1,'°',changed);
+  slider('fmErr',t,'sS','旋轉誤差',0,0.5,0.01,'',changed);
+  if(type==='striker')slider('fmErr',t,'sD','打擊點偏離球心',0,4,0.1,'mm',changed);
+  $('tip').innerHTML=t.tip;
+}
+$('fmField').innerHTML='';
+slider('fmField',F,'D','出手點到前擋板',60,115,1,'cm',changed);
+slider('fmField',F,'depth','箱子深度（擋板到背板）',6,20,0.5,'cm',changed);
+slider('fmField',F,'backH','背板高度',18,45,1,'cm',changed);
+function buildTypes(){
+  $('types').innerHTML='';
+  for(const k in TYPES){const b=document.createElement('button');b.className='tb'+(k===type?' on':'');
+    b.innerHTML=`${TYPES[k].name}<small>${TYPES[k].sub}</small>`;b.onclick=()=>{type=k;buildTypes();buildForms();changed(true);};$('types').appendChild(b);}
+}
+
+/* ===== 彈道 ===== */
+function fly(v,thDeg,hcm,S0,rec){
+  const D=F.D/100,dep=F.depth/100,wH=F.wallH/100,bH=F.backH/100;
+  const th=thDeg*Math.PI/180;let x=0,y=hcm/100,vx=v*Math.cos(th),vy=v*Math.sin(th);
+  const om=S0*v/R, dt=0.002, pts=rec?[[x,y]]:null;let passed=false;
+  for(let i=0;i<2500;i++){
+    const sp=Math.hypot(vx,vy),S=R*om/Math.max(sp,0.1),cl=Math.max(-0.4,Math.min(0.4,0.6*S));
+    const ax=-KD*sp*vx-KM*cl*sp*vy, ay=-G-KD*sp*vy+KM*cl*sp*vx;
+    vx+=ax*dt;vy+=ay*dt;const nx=x+vx*dt,ny=y+vy*dt;
+    if(!passed&&nx>=D){const yy=y+(ny-y)*(D-x)/(nx-x);
+      if(yy<wH+R){if(rec)pts.push([D-R,yy]);return {o:'short',x:D-R,y:yy,pts};}passed=true;}
+    x=nx;y=ny;if(rec&&i%3===0)pts.push([x,y]);
+    if(!passed&&y<=R){if(rec)pts.push([x,R]);return {o:'short',x,y:R,pts};}
+    if(passed&&y<=wH){if(rec)pts.push([x,y]);return {o:'in',x,y,pts};}
+    if(passed&&x>=D+dep-R){if(rec)pts.push([x,y]);return y<bH?{o:'in',x,y,pts}:{o:'long',x,y,pts};}
+    if(x>4)break;
+  }
+  return {o:'long',x,y,pts};
+}
+function yAt(v,thDeg,hcm,S0,xt){
+  const th=thDeg*Math.PI/180;let x=0,y=hcm/100,vx=v*Math.cos(th),vy=v*Math.sin(th);const om=S0*v/R,dt=0.002;
+  for(let i=0;i<3000;i++){const sp=Math.hypot(vx,vy),S=R*om/Math.max(sp,0.1),cl=Math.max(-0.4,Math.min(0.4,0.6*S));
+    vx+=(-KD*sp*vx-KM*cl*sp*vy)*dt;vy+=(-G-KD*sp*vy+KM*cl*sp*vx)*dt;const nx=x+vx*dt,ny=y+vy*dt;
+    if(nx>=xt)return y+(ny-y)*(xt-x)/(nx-x);x=nx;y=ny;if(y<-0.5||vx<=0)return -9;}
+  return -9;
+}
+function solveV(thDeg,hcm,S0){ // 讓標準彈道剛好落在箱子中間
+  const xt=(F.D+F.depth/2)/100, yt=F.wallH/100+R*0.5;
+  let lo=0.3,hi=12;if(yAt(hi,thDeg,hcm,S0,xt)<yt)return null;
+  for(let k=0;k<40;k++){const m=(lo+hi)/2;if(yAt(m,thDeg,hcm,S0,xt)<yt)lo=m;else hi=m;}
+  return (lo+hi)/2;
+}
+/* ===== 亂數（可重現） ===== */
+function rng(s){return function(){s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gaussF(r){return ()=>{let u=0,v=0;while(u===0)u=r();while(v===0)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};}
+
+function runShots(t,thDeg,n,sd,rec){
+  const v0=solveV(thDeg,t.h,t.sB);if(v0==null)return {v0:null,shots:[],cnt:{in:0,short:0,long:0,side:0}};
+  const g=gaussF(rng(sd)),shots=[],cnt={in:0,short:0,long:0,side:0};
+  for(let i=0;i<n;i++){
+    const e=g()*t.sE/100;const v=v0*Math.sqrt(Math.max(0.05,1+e));
+    let th=thDeg+g()*t.sTh, S=t.sB+g()*t.sS, yaw=g()*t.sYaw+g()*F.aim;
+    if(t.sD>0){const d=g()*t.sD/1000,a=Math.asin(Math.max(-1,Math.min(1,d/R)));th+=0.7*a*180/Math.PI;S+=0.4*Math.sin(a);
+      const dz=g()*t.sD/1000;yaw+=0.7*Math.asin(Math.max(-1,Math.min(1,dz/R)))*180/Math.PI;}
+    const r=fly(v,th,t.h,S,rec);const z=r.x*Math.tan(yaw*Math.PI/180);
+    let o=r.o;if(o==='in'&&Math.abs(z)>F.binW/200-R)o='side';
+    cnt[o]++;shots.push({o,x:r.x,y:r.y,z,pts:r.pts});
+  }
+  return {v0,shots,cnt};
+}
+
+/* ===== 狀態與繪圖 ===== */
+let res=null,nominal=null,scan=[],reveal=100,animT=0;
+const COL={in:'#4ade80',short:'#f87171',long:'#fbbf24',side:'#c084fc'};
+function prep(c){const dpr=Math.min(2,window.devicePixelRatio||1),W=c.clientWidth,H=c.clientHeight;
+  if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);}
+  const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);return {x,W,H};}
+function drawSide(){
+  const {x:ctx,W,H}=prep($('cvSide'));if(!W)return;const t=TYPES[type];
+  const D=F.D/100,dep=F.depth/100;
+  let ymax=Math.max(0.55,t.h/100+0.15,F.backH/100+0.1);
+  if(nominal&&nominal.pts)for(const p of nominal.pts)ymax=Math.max(ymax,p[1]+0.06);
+  const x0=-0.08,x1=D+dep+0.12,sc=Math.min((W-20)/(x1-x0),(H-34)/ymax);
+  const X=v=>10+(v-x0)*sc, Y=v=>H-24-v*sc;
+  // 格線 10 cm
+  ctx.strokeStyle='rgba(143,169,156,.12)';ctx.lineWidth=1;ctx.beginPath();
+  for(let g=0;g<=x1;g+=0.1){ctx.moveTo(X(g),Y(0));ctx.lineTo(X(g),Y(ymax));}
+  for(let g=0.1;g<=ymax;g+=0.1){ctx.moveTo(X(x0),Y(g));ctx.lineTo(X(x1),Y(g));}ctx.stroke();
+  // 地板、投射區
+  ctx.fillStyle='#14532d';ctx.fillRect(X(x0),Y(0),(x1-x0)*sc,6);
+  ctx.fillStyle='rgba(220,38,38,.55)';ctx.fillRect(X(-0.08),Y(0),0.30*sc*0.6,6);
+  // 箱子
+  ctx.fillStyle='#d6c3a1';ctx.fillRect(X(D)-3,Y(F.wallH/100),6,F.wallH/100*sc);
+  ctx.fillRect(X(D+dep),Y(F.backH/100),6,F.backH/100*sc);
+  ctx.fillStyle='rgba(214,195,161,.25)';ctx.fillRect(X(D),Y(0.004),dep*sc,4);
+  // 發射器
+  ctx.fillStyle='#fb923c';ctx.fillRect(X(0)-6,Y(t.h/100),12,t.h/100*sc);
+  ctx.beginPath();ctx.arc(X(0),Y(t.h/100),5,0,7);ctx.fill();
+  // 彈道
+  if(res){const n=Math.min(reveal,res.shots.length);
+    for(let i=0;i<n;i++){const s=res.shots[i];if(!s.pts)continue;
+      ctx.strokeStyle=COL[s.o];ctx.globalAlpha=i===n-1&&reveal<100?0.95:0.28;ctx.lineWidth=i===n-1&&reveal<100?2:1;
+      ctx.beginPath();s.pts.forEach((p,j)=>j?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.stroke();}
+    ctx.globalAlpha=1;}
+  if(nominal&&nominal.pts){ctx.strokeStyle='#fb923c';ctx.lineWidth=2.5;ctx.setLineDash([6,4]);ctx.beginPath();
+    nominal.pts.forEach((p,j)=>j?ctx.lineTo(X(p[0]),Y(p[1])):ctx.moveTo(X(p[0]),Y(p[1])));ctx.stroke();ctx.setLineDash([]);}
+  // 尺寸標註
+  ctx.fillStyle='#8fa99c';ctx.font='12px "Share Tech Mono",monospace';
+  ctx.fillText(`${F.D} cm`,X(D/2)-18,H-6);ctx.fillText(`擋板 ${F.wallH} cm`,X(D)-70,Y(F.wallH/100)-6);
+  ctx.fillText(`背板 ${F.backH} cm`,X(D+dep)-30,Y(F.backH/100)-6);ctx.fillText(`出手 ${t.h} cm`,X(0)+8,Y(t.h/100)-6);
+  if(!res||res.v0==null){ctx.fillStyle='#f87171';ctx.font='14px "Noto Sans TC",sans-serif';ctx.fillText('這個仰角打不進箱子（球會撞到擋板），請調高仰角',X(0.1),Y(ymax)+20);}
+}
+function drawTop(){
+  const {x:ctx,W,H}=prep($('cvTop'));if(!W)return;
+  const D=F.D/100,dep=F.depth/100,bw=F.binW/100;
+  const z0=-1.5*bw-0.02,z1=1.5*bw+0.02,xa=D-0.14,xb=D+dep+0.1;
+  const sc=Math.min(W/(z1-z0),H/(xb-xa)),ox=(W-(z1-z0)*sc)/2,oy=(H-(xb-xa)*sc)/2;
+  const Z=v=>ox+(v-z0)*sc, Xv=v=>H-oy-(v-xa)*sc;
+  for(let k=-1;k<=1;k++){ctx.fillStyle=k===0?'rgba(74,222,128,.10)':'rgba(255,255,255,.03)';
+    ctx.fillRect(Z(k*bw-bw/2),Xv(D+dep),bw*sc,dep*sc);}
+  ctx.strokeStyle='#d6c3a1';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(Z(-1.5*bw),Xv(D));ctx.lineTo(Z(1.5*bw),Xv(D));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(Z(-1.5*bw),Xv(D+dep));ctx.lineTo(Z(1.5*bw),Xv(D+dep));ctx.stroke();
+  for(let k=-1;k<=2;k++){ctx.beginPath();ctx.moveTo(Z(k*bw-bw/2),Xv(D));ctx.lineTo(Z(k*bw-bw/2),Xv(D+dep));ctx.stroke();}
+  ctx.fillStyle='#8fa99c';ctx.font='11px "Noto Sans TC",sans-serif';ctx.fillText('目標箱',Z(0)-18,Xv(D+dep)-6);
+  ctx.fillText('擋板',Z(1.5*bw)+4>W-30?Z(-1.5*bw)-30:Z(1.5*bw)+4,Xv(D)+4);ctx.fillText('↑ 遠',4,14);ctx.fillText('↓ 近（出手方向）',4,H-6);
+  if(!res)return;const n=Math.min(reveal,res.shots.length);
+  for(let i=0;i<n;i++){const s=res.shots[i];const xx=Math.max(xa+0.01,Math.min(xb-0.01,s.x)),zz=Math.max(z0+0.01,Math.min(z1-0.01,s.z));
+    ctx.fillStyle=COL[s.o];ctx.globalAlpha=0.85;ctx.beginPath();ctx.arc(Z(zz),Xv(xx),3.2,0,7);ctx.fill();}
+  ctx.globalAlpha=1;
+}
+function drawScan(){
+  const {x:ctx,W,H}=prep($('cvScan'));if(!W||!scan.length)return;
+  const L=40,Rm=12,T=12,B=26,pw=W-L-Rm,ph=H-T-B;const X=a=>L+(a-10)/65*pw,Y=p=>T+ph-p/100*ph;
+  ctx.strokeStyle='rgba(143,169,156,.15)';ctx.fillStyle='#8fa99c';ctx.font='11px "Share Tech Mono",monospace';
+  for(let p=0;p<=100;p+=25){ctx.beginPath();ctx.moveTo(L,Y(p));ctx.lineTo(W-Rm,Y(p));ctx.stroke();ctx.fillText(p+'%',4,Y(p)+4);}
+  for(let a=10;a<=75;a+=10){ctx.fillText(a+'°',X(a)-8,H-8);}
+  ctx.beginPath();scan.forEach((s,i)=>i?ctx.lineTo(X(s.a),Y(s.p)):ctx.moveTo(X(s.a),Y(s.p)));
+  ctx.lineTo(X(scan[scan.length-1].a),Y(0));ctx.lineTo(X(scan[0].a),Y(0));ctx.closePath();ctx.fillStyle='rgba(251,146,60,.15)';ctx.fill();
+  ctx.strokeStyle='#fb923c';ctx.lineWidth=2;ctx.beginPath();scan.forEach((s,i)=>i?ctx.lineTo(X(s.a),Y(s.p)):ctx.moveTo(X(s.a),Y(s.p)));ctx.stroke();
+  const best=scan.reduce((m,s)=>s.p>m.p?s:m,scan[0]);
+  ctx.fillStyle='#4ade80';ctx.beginPath();ctx.arc(X(best.a),Y(best.p),5,0,7);ctx.fill();
+  ctx.fillText(`最佳 ${best.a}° ${best.p.toFixed(0)}%`,Math.min(X(best.a)+8,W-110),Y(best.p)-8);
+  const cur=TYPES[type].th;ctx.strokeStyle='#e2efe8';ctx.setLineDash([4,4]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(X(cur),T);ctx.lineTo(X(cur),T+ph);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#e2efe8';ctx.fillText('目前',X(cur)+4,T+10);
+}
+function setStats(){
+  const t=TYPES[type];
+  if(!res||res.v0==null){$('stats').innerHTML='<div class="st big"><span>進箱率</span><b>—</b></div><div class="st big"><span>這個仰角打不進箱子</span></div>';return;}
+  const c=res.cnt,n=res.shots.length,E=0.5*MASS*res.v0*res.v0*1000;
+  $('stats').innerHTML=`<div class="st big"><span>100 發進箱率</span><b>${(c.in/n*100).toFixed(0)}%</b></div>
+   <div class="st"><span>太近（撞擋板）</span><b style="color:var(--short)">${c.short}</b></div>
+   <div class="st"><span>太遠（飛過背板）</span><b style="color:var(--long)">${c.long}</b></div>
+   <div class="st"><span>左右偏出</span><b style="color:var(--side)">${c.side}</b></div>
+   <div class="st"><span>需要出口速度</span><b>${res.v0.toFixed(2)} m/s</b></div>
+   <div class="st big"><span>每發需要的動能（給橡皮筋設計參考）</span><b style="font-size:20px;color:var(--fg)">${E.toFixed(1)} mJ</b></div>`;
+}
+function computeScan(){
+  const t=TYPES[type];scan=[];
+  for(let a=10;a<=75;a+=2.5){const r=runShots(t,a,250,seed+1,false);scan.push({a,p:r.v0==null?0:r.cnt.in/2.5});}
+  const best=scan.reduce((m,s)=>s.p>m.p?s:m,scan[0]),cur=scan.reduce((m,s)=>Math.abs(s.a-t.th)<Math.abs(m.a-t.th)?s:m,scan[0]);
+  $('scanNote').textContent=`在目前的誤差設定下，${TYPES[type].name}最穩的仰角約 ${best.a}°（進箱率約 ${best.p.toFixed(0)}%）；目前 ${t.th}° 約 ${cur.p.toFixed(0)}%。每個角度各模擬 250 發。`;
+}
+let tm=null;
+function changed(anim){
+  const t=TYPES[type];res=runShots(t,t.th,100,seed,true);
+  nominal=res.v0==null?null:fly(res.v0,t.th,t.h,t.sB,true);
+  if(anim===true){reveal=0;animT=performance.now();}else reveal=100;
+  setStats();clearTimeout(tm);tm=setTimeout(()=>{computeScan();drawScan();},120);
+}
+$('bFire').onclick=()=>{reveal=0;animT=performance.now();};
+$('bSeed').onclick=()=>{seed=(seed*7919+13)%100000;changed(true);};
+$('bBest').onclick=()=>{if(!scan.length)return;const b=scan.reduce((m,s)=>s.p>m.p?s:m,scan[0]);TYPES[type].th=b.a;buildForms();changed(true);};
+function loop(now){
+  if(reveal<100){reveal=Math.min(100,Math.floor((now-animT)/22));}
+  drawSide();drawTop();requestAnimationFrame(loop);
+}
+new ResizeObserver(()=>{drawScan();}).observe($('cvScan'));
+buildTypes();buildForms();changed();requestAnimationFrame(loop);
+})();
+</script>
+</body></html>

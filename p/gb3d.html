@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<script>/* 研發站橋接：讓「頁內分頁切換、下載、列印」在整合網站裡也能用。
+   線上版（ONLINE=true）的瀏覽框不准直接下載和列印，所以改請外層網站代為存檔；列印改成 A4 1:1 PDF。 */
+(()=>{
+const ONLINE=false;
+const $=i=>document.getElementById(i);
+let ev='';
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data)return;
+  if(e.data.ptEv&&window.__qd){if(window.__qd.EV!==e.data.ptEv)window.__qd.setEvent(e.data.ptEv);ev=e.data.ptEv;}
+  if(e.data.ptTab){   /* 直接開某個分頁：先關掉開場和說明，手機把面板打開 */
+    if($('intro')&&!$('intro').classList.contains('hidden')&&$('btnStart'))$('btnStart').click();
+    if($('help'))$('help').classList.add('hidden');
+    if($('panel')&&$('panel').classList.contains('closed')&&$('btnPanel'))$('btnPanel').click();
+    const b=document.querySelector('.tabbtn[data-tab="'+e.data.ptTab+'"]');if(b)b.click();
+  }
+});
+/* 在模擬器裡切換清道達人／三分高手時，上方選單跟著換 */
+setInterval(()=>{if(ev&&window.__qd&&window.__qd.EV!==ev){ev=window.__qd.EV;parent.postMessage({ptEvIs:ev},'*');}},400);
+const bytes=url=>{const i=url.indexOf(','),b=url.slice(i+1);
+  if(!/;base64/.test(url.slice(0,i)))return new TextEncoder().encode(decodeURIComponent(b));
+  const s=atob(b),u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k);return u;};
+const click=HTMLAnchorElement.prototype.click;
+/* data: 網址在有些瀏覽器會丟掉中文檔名，一律改用 Blob */
+HTMLAnchorElement.prototype.click=function(){
+  if(!(this.download&&this.href.startsWith('data:')))return click.call(this);
+  if(ONLINE)return send(this.download,bytes(this.href));
+  const type=this.href.slice(5).split(/[;,]/)[0],u=URL.createObjectURL(new Blob([bytes(this.href)],{type}));
+  this.href=u;click.call(this);setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+if(!ONLINE)return;
+function send(filename,data){parent.postMessage({ptSave:{filename,data}},'*');}
+/* 一頁 A4 PDF：300 dpi 圖，頁面固定 210×297 mm，印 100% 就是 1:1 */
+function pdf(jpg,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let n=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);n+=u.length;};
+  const obj=(i,x)=>{off[i]=n;add(i+' 0 obj\n');add(x);};
+  const W=(210/25.4*72).toFixed(3),H=(297/25.4*72).toFixed(3),c='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  obj(4,'<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream\nendobj\n');
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  const out=new Uint8Array(n);let p=0;for(const u of parts){out.set(u,p);p+=u.length;}return out;
+}
+window.open=()=>{let html='';return {document:{write(t){html+=t;},close(){
+  const svg=(html.match(/<svg[\s\S]*?<\/svg>/)||[])[0],name=(html.match(/<title>([^<]*)/)||[])[1]||'製作圖';if(!svg)return;
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    send(name+'.pdf',pdf(bytes(c.toDataURL('image/jpeg',.93)),c.width,c.height));};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}}};};
+addEventListener('DOMContentLoaded',()=>{const b=$('btnFabPrint');if(b)b.textContent='⬇ 下載 PDF（列印用）';});
+})();
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>新齒輪盒 組裝順序與上油 3D v1.4</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/* 新齒輪盒組裝與上油：給國中隊員自己看順序、練習，老師上課投影用 */
+:root{--bg:#070b14;--panel:rgba(10,18,32,.96);--ink:#e6f1ff;--dim:#8aa0bd;--cyan:#22d3ee;--amber:#fbbf24;--red:#f87171;--green:#4ade80;--line:rgba(34,211,238,.25)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC',system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.orb{font-family:'Orbitron','Noto Sans TC',sans-serif}
+#app{display:flex;height:100%}
+#stage{position:relative;flex:1;overflow:hidden;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+#panel{width:420px;height:100%;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}
+#tabs{display:flex;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;background:none;border:0;color:var(--dim);padding:12px 4px;font-size:14px;cursor:pointer;border-bottom:2px solid transparent;font-family:inherit}
+#tabs button.on{color:var(--cyan);border-bottom-color:var(--cyan);font-weight:700}
+#pbody{flex:1;overflow-y:auto;padding:14px}
+.sec{display:none}.sec.on{display:block}
+h3{margin:4px 0 10px;font-size:16px;color:var(--cyan)}
+h4{margin:14px 0 6px;font-size:14px;color:var(--amber)}
+p,li{font-size:14px;line-height:1.6}
+.small{font-size:12.5px;color:var(--dim);line-height:1.55}
+.btn{background:rgba(34,211,238,.12);border:1px solid var(--cyan);color:var(--ink);padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;margin:3px 4px 3px 0;font-family:inherit}
+.btn:hover{background:rgba(34,211,238,.25)}
+.btn.on{background:var(--cyan);color:#04121a;font-weight:700}
+.btn.amber{border-color:var(--amber);background:rgba(251,191,36,.12)}
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.modes .btn{margin:0;padding:8px 2px;text-align:center;line-height:1.3}
+.modes .btn small{display:block;font-size:11px;font-weight:400;opacity:.85}
+table.t{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}
+table.t td,table.t th{border:1px solid var(--line);padding:5px 4px;text-align:center}
+table.t th{color:var(--dim);font-weight:500}
+table.t td.on{background:rgba(251,191,36,.25);color:#fff;font-weight:700}
+.step{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:14px;line-height:1.5}
+.step.on{border-color:var(--cyan);background:rgba(34,211,238,.09)}
+.step.must{border:2px solid #f87171;background:rgba(248,113,113,.10)}
+.step.must.on{animation:mustp 1.2s ease-in-out infinite}
+@keyframes mustp{50%{box-shadow:0 0 0 4px rgba(248,113,113,.35)}}
+.badge{display:inline-block;background:#dc2626;color:#fff;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px;margin-right:6px;vertical-align:1px}
+.lbl.must{background:rgba(153,27,27,.92);border:1px solid #f87171;font-size:13px;font-weight:700}
+.qq{margin:8px 0 4px;font-size:14px;line-height:1.6}
+.qopt .btn{display:block;width:100%;text-align:left;margin:4px 0}
+.qopt .btn.right{background:rgba(74,222,128,.25);border-color:var(--green)}
+.qopt .btn.wrong{background:rgba(248,113,113,.2);border-color:var(--red)}
+.step.done{opacity:.6}
+.step b{color:var(--amber);margin-right:4px}
+.warn{display:block;margin-top:4px;font-size:12.5px;color:#fde68a}
+.note{border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.08);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.6;color:#fde9b0;margin:10px 0}
+.ok{color:var(--green)}.bad{color:var(--red)}
+#cap{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(10,18,32,.9);border:1px solid var(--cyan);border-radius:10px;padding:8px 14px;font-size:15px;max-width:86%;text-align:center;z-index:5;line-height:1.5}
+#cap .w{display:block;font-size:13px;color:#fde68a}
+#nav{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;z-index:5;flex-wrap:wrap;justify-content:center}
+#nav .btn{background:rgba(10,18,32,.88)}
+#ttl{position:absolute;left:12px;top:10px;font-size:12px;color:var(--cyan);z-index:4;letter-spacing:1px}
+#toast{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(10,18,32,.94);border:1px solid var(--amber);border-radius:10px;padding:10px 16px;font-size:15px;max-width:86%;z-index:7;display:none;text-align:center;line-height:1.5}
+.lbl{position:absolute;font-size:12px;color:#fff;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:5px;pointer-events:none;transform:translate(-50%,-140%);z-index:4;white-space:nowrap}
+.lbl.oil{background:rgba(22,101,52,.9);border:1px solid var(--green)}
+.ord{display:flex;flex-direction:column;gap:6px}
+.ord .btn{text-align:left;margin:0}
+.ord .btn.used{opacity:.35;pointer-events:none}
+#ordDone{font-size:13px;line-height:1.7}
+.credit{font-size:11px;color:var(--dim);line-height:1.6;margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
+@media (max-width:1023px){
+  #app{flex-direction:column}
+  #stage{flex:0 0 52dvh}
+  #panel{width:100%;flex:1;border-left:0;border-top:1px solid var(--line)}
+  #cap{font-size:13.5px;top:30px;max-width:94%}
+  #nav{bottom:8px}
+  #nav{flex-wrap:nowrap}
+  #nav .btn{padding:6px 9px;font-size:13px;white-space:nowrap}
+  #nav .lg{display:none}
+  #cap{font-size:12.5px;padding:6px 10px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="ttl" class="orb">新齒輪盒 組裝與上油 v1.4｜3D 示意圖</div>
+    <div id="cap"></div>
+    <div id="toast"></div>
+    <div id="nav">
+      <button class="btn" id="bPrev">◀<span class="lg"> 上一步</span></button>
+      <button class="btn" id="bPlay">▶ 自動播放</button>
+      <button class="btn" id="bNext"><span class="lg">下一步 </span>▶</button>
+      <button class="btn amber" id="bSpin">⟳ 轉轉看</button>
+    </div>
+  </div>
+  <div id="panel">
+    <div id="tabs">
+      <button data-t="steps" class="on">組裝順序</button>
+      <button data-t="oil">上油位置</button>
+      <button data-t="quiz">練習</button>
+    </div>
+    <div id="pbody">
+      <div class="sec on" id="s-steps">
+        <h3>1. 先選要組哪一種速度</h3>
+        <div class="modes" id="modes"></div>
+        <table class="t">
+          <tr><th></th><th>長軸插孔 1</th><th>長軸插孔 2</th></tr>
+          <tr><th>圓孔齒輪後裝<br>（軸先插，再套外側）</th><td id="m-S1">S1 高速</td><td id="m-S2">S2 中速</td></tr>
+          <tr><th>圓孔齒輪先放<br>（先扶在孔位，軸再穿過）</th><td id="m-S3">S3 低速</td><td id="m-S4">S4 超低速</td></tr>
+        </table>
+        <p class="small">記法：<b>孔 1 比孔 2 快、後裝比先放快</b>。研發站講義建議：驅動輪 S2／S3、滾刷 S1／S2、後門 S4；三分高手上膛曲柄 S4。</p>
+        <div id="views" style="margin-top:8px"><span class="small">看的角度：</span><button class="btn on" data-v="manual">📖 照說明書角度</button><button class="btn" data-v="flat">✋ 平放在桌上組</button></div>
+        <h3>2. 照步驟組裝</h3>
+        <p class="small">點步驟可以直接跳過去；3D 畫面可以拖曳旋轉、滾輪或雙指縮放、雙擊回到原角度。</p>
+        <div id="steps"></div>
+        <div class="note">依〈新齒輪盒組裝說明書 v1.1〉製作。3D 是示意圖：零件大小、齒數、齒輪咬合位置和實物不同，只用來看順序和位置；請以說明書照片和實物為準。</div>
+      </div>
+      <div class="sec" id="s-oil">
+        <h3>上油位置（說明書 p.34）</h3>
+        <p>用<b>針車油</b>，每個點<b>一小滴</b>就好。畫面上綠色油滴就是要上油的地方：</p>
+        <ol>
+          <li><b>外蓋 L 的轉軸孔 1、2</b>：六角軸最主要的摩擦面，<b>最關鍵</b>。</li>
+          <li><b>外蓋 R 的轉軸孔 3、4</b>：用同樣方式潤滑。</li>
+          <li><b>蝸桿和齒輪的接觸面</b>：馬達轉最快的地方，滴一點才轉得順。</li>
+        </ol>
+        <h4>不要這樣做</h4>
+        <ul>
+          <li><span class="bad">油太多</span>：會沾灰塵，反而加速齒輪磨耗。</li>
+          <li><span class="bad">油流進六角孔齒輪的六角孔</span>：軸會左右滑動，機構卡住。</li>
+        </ul>
+        <h4>什麼時候上油（建議）</h4>
+        <p class="small">外蓋孔：組好後從外蓋外側、六角軸穿出來的地方滴，轉一轉軸讓油吃進去。蝸桿接觸面：蓋上外蓋 R 之前滴；組好之後可以用快拆把馬達往後抽出來，在蝸桿上點一點再裝回去（說明書 p.35）。時機是依說明書整理的建議，不是說明書原文。</p>
+        <button class="btn" id="bShowOil">顯示上油位置</button><button class="btn amber" id="bGoQuizOil">去練習：找出上油點</button>
+        <h4>轉不順時先檢查</h4>
+        <ul>
+          <li>螺絲鎖到外蓋密合、螺絲頭和表面齊平就停；太緊會壓住齒輪。轉不順可把馬達座上方那顆<b>逆時針鬆 1/4 圈</b>（p.31）。</li>
+          <li>軸孔裡有塑膠屑：用六角長軸插進去<b>用手</b>轉幾圈刮掉，不要用電鑽（p.3）。組裝順序第 1 步就是這個。</li>
+          <li>建議先刮好軸孔、把屑倒乾淨再上油；屑和油混在一起會變成黏泥，反而更緊（依說明書整理的建議）。</li>
+          <li>齒輪磨損：兩顆同規格齒輪可以互換位置（p.3）。</li>
+        </ul>
+      </div>
+      <div class="sec" id="s-quiz">
+        <h3>練習 1：排出組裝順序</h3>
+        <p class="small">照目前選的速度模式（<span id="qMode"></span>），從第 1 步開始依序點。點錯會告訴你哪裡錯。</p>
+        <div class="ord" id="ord"></div>
+        <div id="ordDone"></div>
+        <button class="btn" id="bOrdNew">重新洗牌</button>
+        <h3 style="margin-top:18px">練習 2：組裝前必做｜刮軸孔殘屑</h3>
+        <div id="prepQ"></div>
+        <button class="btn" id="bPrepQ">重新作答</button>
+        <h3 style="margin-top:18px">練習 3：找出上油點</h3>
+        <p class="small">按「開始」後，在 3D 畫面上點出所有要上油的地方（共 5 個）。點到不該上油的地方會扣分並說明原因。</p>
+        <button class="btn amber" id="bOilQuiz">開始找上油點</button>
+        <div id="oilRes" class="small"></div>
+      </div>
+      <div class="credit">開發：新北市立中正國民中學 何政學教師｜推廣：新北市立中正國中自造教育及科技中心<br>授權：CC BY-NC-SA 4.0（作者自主開發，歡迎各校非商業使用）</div>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+/* =========================================================
+   新齒輪盒 組裝順序與上油 3D v1.4
+   單位：公分。外蓋 L 在 z≈0，外蓋 R 在 z≈2.5；六角軸沿 z 方向；整組轉成外蓋 L 平放、z 朝上（照說明書的組裝方向）。
+   馬達在下方、軸沿 x 方向，蝸桿伸到齒輪下方（示意位置）。
+   ========================================================= */
+const VERSION='v1.4';
+const $=id=>document.getElementById(id);
+const stage=$('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+stage.insertBefore(renderer.domElement,stage.firstChild);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1220);
+const camera=new THREE.PerspectiveCamera(40,1,0.1,200);
+scene.add(new THREE.HemisphereLight(0xeaf4ff,0x223044,0.85));
+const sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(-6,10,12);scene.add(sun);
+const back=new THREE.DirectionalLight(0x88aaff,0.35);back.position.set(8,-4,-10);scene.add(back);
+/* 桌面 */
+const desk=new THREE.Mesh(new THREE.BoxGeometry(30,0.4,22),new THREE.MeshStandardMaterial({color:0x6b4f33,roughness:.9}));desk.position.set(1,-0.2,-1);scene.add(desk);
+
+/* ---------- 零件幾何 ---------- */
+/* [FIX 3] v1.2 外型照說明書 p.4、p.10、p.12、p.32 重做：外蓋是兩個半透明「深盒」合成方塊、圓角、螺絲柱、底部固定耳（長孔，兩耳相距約 4 cm）、
+   側邊耳片；齒輪齒形加密、白色圓孔齒輪有減重孔；130 馬達改成兩側平面的外殼＋黑色尾蓋＋銅片；蝸桿改成螺旋紋。步驟與上油位置不變。 */
+const H1=[1.0,0.6],H2=[1.0,2.0];          /* 孔 1、孔 2 的 (x,y)；兩軸距 1.4＝大齒輪半徑 0.95＋小齒輪 0.45 */
+const ZL=0,ZR=2.5;                         /* 外蓋 L 內面、外蓋 R 內面（兩半在 z=1.25 合起來） */
+const SLOT_IN=0.55,SLOT_OUT=1.45,DZ2=0.23; /* 齒輪在軸上的位置：靠外蓋 L（先放）、靠外側（後裝）；孔 2 的齒輪錯開一層，大齒輪才咬得到對面的小齒輪 */
+const WALL=0.15;
+function circlePath(cx,cy,r,n,ph){const p=new THREE.Path();for(let k=0;k<=n;k++){const a=k/n*Math.PI*2+(ph||0);const x=cx+r*Math.cos(a),y=cy+r*Math.sin(a);if(k===0)p.moveTo(x,y);else p.lineTo(x,y);}return p;}
+function slotPath(cx,cy,len,r){const p=new THREE.Path();const h=len/2-r;p.moveTo(cx-h,cy-r);p.lineTo(cx+h,cy-r);p.absarc(cx+h,cy,r,-Math.PI/2,Math.PI/2,false);p.lineTo(cx-h,cy+r);p.absarc(cx-h,cy,r,Math.PI/2,Math.PI*1.5,false);return p;}
+/* 折線轉角變圓角：pts=[[x,y,r],…]，r=0 代表直角 */
+function roundPts(pts,closed){
+  const out=[];const n=pts.length;
+  for(let i=0;i<n;i++){
+    const p=pts[i],r=p[2]||0;
+    if(r<=0||(!closed&&(i===0||i===n-1))){out.push(new THREE.Vector2(p[0],p[1]));continue;}
+    const a=pts[(i-1+n)%n],b=pts[(i+1)%n];
+    const v1=new THREE.Vector2(a[0]-p[0],a[1]-p[1]).normalize(),v2=new THREE.Vector2(b[0]-p[0],b[1]-p[1]).normalize();
+    const q1=new THREE.Vector2(p[0]+v1.x*r,p[1]+v1.y*r),q2=new THREE.Vector2(p[0]+v2.x*r,p[1]+v2.y*r);
+    for(let k=0;k<=6;k++){const t=k/6,u=1-t;out.push(new THREE.Vector2(u*u*q1.x+2*u*t*p[0]+t*t*q2.x,u*u*q1.y+2*u*t*p[1]+t*t*q2.y));}
+  }
+  return out;
+}
+/* 齒輪：梯形齒（齒根、齒腹、齒頂），可加減重孔 */
+function gearShape(r,n,hex,lighten){
+  const s=new THREE.Shape(),ri=r-0.11,st=Math.PI*2/n;
+  for(let i=0;i<n;i++){const a=i*st;
+    const P=[[ri,a],[ri,a+st*0.12],[r-0.055,a+st*0.27],[r,a+st*0.36],[r,a+st*0.6],[r-0.055,a+st*0.69],[ri,a+st*0.84]];
+    P.forEach((p,k)=>{const x=p[0]*Math.cos(p[1]),y=p[0]*Math.sin(p[1]);if(i===0&&k===0)s.moveTo(x,y);else s.lineTo(x,y);});}
+  s.closePath();
+  s.holes.push(hex?circlePath(0,0,0.17,6,Math.PI/6):circlePath(0,0,0.18,20));
+  if(lighten){for(let k=0;k<5;k++){const a=k/5*Math.PI*2+0.3;s.holes.push(circlePath(Math.cos(a)*r*0.55,Math.sin(a)*r*0.55,r*0.17,14));}}
+  return s;
+}
+function gearMesh(r,n,th,hex,color,lighten){
+  const g=new THREE.ExtrudeGeometry(gearShape(r,n,hex,lighten),{depth:th,bevelEnabled:false,curveSegments:3});g.translate(0,0,-th/2);
+  return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:.45,metalness:.05}));
+}
+/* 雙層齒輪：大齒輪＋小齒輪，小齒輪那面（凸面）朝外（+z）；中間有軸套 */
+function compoundGear(hex){
+  const g=new THREE.Group();const col=hex?0xdc2626:0xf1f5f9;
+  const big=gearMesh(0.95,32,0.18,hex,col,!hex);g.add(big);
+  const sm=gearMesh(0.45,14,0.26,hex,col,false);sm.position.z=0.22;g.add(sm);
+  const hubS=new THREE.Shape();hubS.absarc(0,0,0.3,0,Math.PI*2,false);hubS.holes.push(hex?circlePath(0,0,0.17,6,Math.PI/6):circlePath(0,0,0.18,20));
+  const hub=new THREE.Mesh(new THREE.ExtrudeGeometry(hubS,{depth:0.14,bevelEnabled:false,curveSegments:16}),big.material);hub.position.z=-0.23;g.add(hub);   /* 背面軸套 */
+  g.userData.hex=hex;return g;
+}
+const mats={
+  clear:new THREE.MeshStandardMaterial({color:0xeef6ff,transparent:true,opacity:0.30,roughness:.15,metalness:0,depthWrite:false,side:THREE.DoubleSide}),
+  shaft:new THREE.MeshStandardMaterial({color:0x1f2937,roughness:.4,metalness:.4}),
+  motor:new THREE.MeshStandardMaterial({color:0xaeb4bc,roughness:.3,metalness:.75}),
+  cap:new THREE.MeshStandardMaterial({color:0x111827,roughness:.6}),
+  brass:new THREE.MeshStandardMaterial({color:0xd4a017,roughness:.35,metalness:.7}),
+  worm:new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:.4}),
+  crank:new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:.5})
+};
+mats.clear.userData.noGlow=true;
+function label(txt,oil){const e=document.createElement('div');e.className='lbl'+(oil?' oil':'');e.textContent=txt;stage.appendChild(e);return e;}
+/* 外蓋上的字（像說明書上的 1、2） */
+function textPlane(txt,w,h,color){
+  const c=document.createElement('canvas');c.width=256;c.height=Math.round(256*h/w);const x=c.getContext('2d');
+  x.fillStyle=color||'rgba(100,116,139,.9)';x.font='bold '+Math.round(c.height*0.78)+'px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,c.width/2,c.height/2+2);
+  const t=new THREE.CanvasTexture(c);const m=new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide});m.userData.noGlow=true;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);
+}
+/* 外蓋外形：主體方塊（x -0.5~2.7，y -1.4~3.3）＋左下馬達座（x -1.7~-0.5，y -1.4~0.3） */
+const OUT=[[-1.7,0.3,0],[-0.5,0.3,0.12],[-0.5,3.3,0.4],[2.7,3.3,0.4],[2.7,-1.4,0.35],[-1.7,-1.4,0]];
+const INN=[[-1.7,0.18,0],[-0.38,0.18,0.24],[-0.38,3.18,0.28],[2.58,3.18,0.28],[2.58,-1.28,0.23],[-1.7,-1.28,0]];
+const SCREW_POS=[[-0.12,2.95],[2.35,1.35],[2.35,-1.05]];   /* 3 顆自攻螺絲：左上、右中、右下 */
+function cover(isL){
+  const g=new THREE.Group();
+  const edgeMat=new THREE.LineBasicMaterial({color:isL?0x67e8f9:0xa5b4fc,transparent:true,opacity:.75});
+  const addM=(geo,pos)=>{const m=new THREE.Mesh(geo,mats.clear);if(pos)m.position.copy(pos);g.add(m);const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edgeMat);e.position.copy(m.position);e.rotation.copy(m.rotation);g.add(e);return m;};
+  /* 背板：圓角外形＋孔 1/2（或 3/4）＋螺絲孔 */
+  const wallS=new THREE.Shape(roundPts(OUT,true));
+  [H1,H2].forEach(h=>wallS.holes.push(circlePath(h[0],h[1],0.2,18)));
+  SCREW_POS.forEach(p=>wallS.holes.push(circlePath(p[0],p[1],0.09,10)));
+  const wall=new THREE.ExtrudeGeometry(wallS,{depth:WALL,bevelEnabled:false});
+  addM(wall,V(0,0,isL?ZL-WALL:ZR));
+  /* 側牆：沿外形一圈（左端開口，馬達從後面推進來） */
+  const band=new THREE.Shape(roundPts(OUT,false).concat(roundPts(INN,false).reverse()));
+  addM(new THREE.ExtrudeGeometry(band,{depth:1.25,bevelEnabled:false}),V(0,0,isL?ZL:1.25));
+  /* 螺絲柱 */
+  SCREW_POS.forEach(p=>{const b=new THREE.CylinderGeometry(0.22,0.22,1.25,16,1,true);b.rotateX(Math.PI/2);addM(b,V(p[0],p[1],isL?0.625:1.875));});
+  /* 孔 1/2（3/4）外圈軸承凸台：上色，方便認孔 */
+  [H1,H2].forEach(h=>{const r=new THREE.Mesh(new THREE.TorusGeometry(0.27,0.06,8,24),new THREE.MeshStandardMaterial({color:isL?0x22d3ee:0x818cf8}));r.position.set(h[0],h[1],isL?ZL-WALL-0.02:ZR+WALL+0.02);g.add(r);});
+  /* 底部固定耳（長孔），兩耳相距約 4 cm（說明書 p.32：40±2 mm） */
+  const tabS=new THREE.Shape(roundPts([[0.3,0,0],[1.7,0,0],[1.7,1.0,0.3],[0.3,1.0,0.3]],true));
+  tabS.holes.push(slotPath(1.0,0.6,0.62,0.13));
+  const tg=new THREE.ExtrudeGeometry(tabS,{depth:WALL,bevelEnabled:false});tg.rotateX(-Math.PI/2);   /* 平放：形狀 y → 往外（-z），厚度往上 */
+  if(!isL)tg.scale(1,1,-1);   /* 外蓋 R 的耳朝 +z */
+  addM(tg,V(0,-1.4,isL?ZL-WALL:ZR+WALL));
+  /* 側邊耳片（右側，中間有圓孔） */
+  const earS=new THREE.Shape(roundPts([[2.7,0.7,0],[3.25,0.7,0.2],[3.25,1.6,0.2],[2.7,1.6,0]],true));earS.holes.push(circlePath(3.0,1.15,0.13,14));
+  addM(new THREE.ExtrudeGeometry(earS,{depth:WALL,bevelEnabled:false}),V(0,0,isL?1.25-WALL:1.25));
+  /* 字 */
+  const zF=isL?ZL+0.01:ZR+WALL+0.01;
+  const t1=textPlane(isL?'1':'3',0.4,0.4);t1.position.set(H1[0]-0.62,H1[1],zF);g.add(t1);
+  const t2=textPlane(isL?'2':'4',0.4,0.4);t2.position.set(H2[0]-0.62,H2[1],zF);g.add(t2);
+  return g;
+}
+/* [FIX 1] 照說明書的組裝方向：外蓋 L 平放在下面、孔朝上，六角軸直立，齒輪、外蓋 R、螺絲都由上往下裝（local +z＝世界上方） */
+const root=new THREE.Group();scene.add(root);
+let VIEW='manual';   /* manual：照說明書的角度（外蓋 L 直立、軸從前面插）；flat：平放在桌上、由上往下裝 */
+const P={};   /* 所有零件 */
+P.coverL=cover(true);P.coverR=cover(false);
+/* 130 馬達：寬 2.0、厚 1.5（上下兩面平）、長 2.5；原點在出軸那一面，本體往 -x */
+const MOTOR_TERM=V(-2.62,0.42,0);   /* 銅片位置（馬達座標） */
+P.motor=new THREE.Group();
+{const ms=new THREE.Shape();const R=1.0,hh=0.75,a0=Math.asin(hh/R);
+ ms.absarc(0,0,R,-a0,a0,false);ms.absarc(0,0,R,Math.PI-a0,Math.PI+a0,false);ms.closePath();   /* 形狀 x→世界 z、y→世界 y */
+ const bodyG=new THREE.ExtrudeGeometry(ms,{depth:2.1,bevelEnabled:true,bevelThickness:0.04,bevelSize:0.04,bevelSegments:2,curveSegments:20});bodyG.rotateY(-Math.PI/2);
+ P.motor.add(new THREE.Mesh(bodyG,mats.motor));
+ const capG=new THREE.ExtrudeGeometry(ms,{depth:0.4,bevelEnabled:true,bevelThickness:0.05,bevelSize:0.03,bevelSegments:2,curveSegments:20});capG.rotateY(-Math.PI/2);
+ const capm=new THREE.Mesh(capG,mats.cap);capm.position.x=-2.1;P.motor.add(capm);
+ [-0.45,0.45].forEach(z=>{const t=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.34,0.16),mats.brass);t.position.set(MOTOR_TERM.x,MOTOR_TERM.y,z);P.motor.add(t);
+   const h=new THREE.Mesh(new THREE.TorusGeometry(0.05,0.02,6,10),mats.brass);h.rotation.y=Math.PI/2;h.position.set(MOTOR_TERM.x-0.01,MOTOR_TERM.y+0.08,z);P.motor.add(h);});   /* 銅片（朝外） */
+ const boss=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.12,20),mats.motor);boss.rotation.z=Math.PI/2;boss.position.x=0.06;P.motor.add(boss);   /* 前端軸承座 */
+ [0.62,-0.62].forEach(z=>{const v=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.03,10),mats.cap);v.rotation.z=Math.PI/2;v.position.set(0.02,0,z);P.motor.add(v);});   /* 前面兩個通風孔 */
+ const sh=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.7,8),mats.shaft);sh.rotation.z=Math.PI/2;sh.position.x=0.35;P.motor.add(sh);}
+/* 蝸桿：螺旋紋＋芯＋朝馬達的長方形凸起（黃色） */
+P.worm=new THREE.Group();
+{class Helix extends THREE.Curve{getPoint(t,o){o=o||new THREE.Vector3();const a=t*Math.PI*2*8;return o.set(0.1+t*1.05,0.2*Math.cos(a),0.2*Math.sin(a));}}
+ const th=new THREE.Mesh(new THREE.TubeGeometry(new Helix(),160,0.075,6,false),mats.worm);P.worm.add(th);
+ const core=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,1.3,16),mats.worm);core.rotation.z=Math.PI/2;core.position.x=0.62;P.worm.add(core);
+ const key=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.3,0.2),new THREE.MeshStandardMaterial({color:0xfbbf24}));key.position.x=0.0;P.worm.add(key);}   /* 長方形凸起：朝馬達 */
+/* 自攻螺絲：金色盤頭十字 */
+P.screws=new THREE.Group();
+SCREW_POS.forEach(p=>{const s=new THREE.Group();
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,16,8,0,Math.PI*2,0,Math.PI/2),mats.brass);head.rotation.x=Math.PI/2;head.scale.y=0.55;s.add(head);
+  [0,Math.PI/2].forEach(r=>{const c=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.045,0.04),mats.cap);c.rotation.z=r;c.position.z=0.1;s.add(c);});   /* 十字 */
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.06,2.3,8),mats.brass);body.rotation.x=Math.PI/2;body.position.z=-1.15;s.add(body);
+  s.position.set(p[0],p[1],ZR+WALL);P.screws.add(s);});
+/* 曲柄：白色長條（兩端圓）、5 個孔、中間六角孔軸套 */
+P.crankA=new THREE.Group();P.crankB=new THREE.Group();
+[P.crankA,P.crankB].forEach((c,ci)=>{
+  const cs=new THREE.Shape();cs.absarc(0,1.25,0.4,0,Math.PI,false);cs.absarc(0,-1.25,0.4,Math.PI,Math.PI*2,false);cs.closePath();
+  [1.25,0.62,-0.62,-1.25].forEach(y=>cs.holes.push(circlePath(0,y,0.13,14)));cs.holes.push(circlePath(0,0,0.17,6,Math.PI/6));
+  const cg=new THREE.ExtrudeGeometry(cs,{depth:0.3,bevelEnabled:true,bevelThickness:0.03,bevelSize:0.03,bevelSegments:1,curveSegments:14});cg.translate(0,0,-0.15);
+  c.add(new THREE.Mesh(cg,mats.crank));
+  const hs=new THREE.Shape();hs.absarc(0,0,0.34,0,Math.PI*2,false);hs.holes.push(circlePath(0,0,0.17,6,Math.PI/6));
+  const hub=new THREE.Mesh(new THREE.ExtrudeGeometry(hs,{depth:0.25,bevelEnabled:false,curveSegments:16}),mats.crank);hub.position.z=ci?0.15:-0.4;c.add(hub);   /* 軸套朝箱子 */
+});
+/* 軸組：六角軸＋六角孔齒輪（步驟 1 就套在一起） */
+function shaftGroup(){const g=new THREE.Group();const s=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,1,6),mats.shaft);s.rotation.x=Math.PI/2;g.add(s);g.userData.rod=s;const hx=compoundGear(true);g.add(hx);g.userData.gear=hx;return g;}
+P.shaftA=shaftGroup();P.shaftB=shaftGroup();   /* A 插孔 1、B 插孔 2 */
+P.roundA=compoundGear(false);P.roundB=compoundGear(false);
+const R_OFF=4.6;   /* 組裝前：外蓋 R 放在外蓋 L 右邊 */
+let prepT=0,camFollow=false;
+/* 組裝前要刮的 4 個孔：外蓋 L 孔 1、2 從外側（-z）插；外蓋 R 孔 3、4 從外側（+z）插 */
+const PREP_HOLES=[{n:'孔 1（外蓋 L）',x:H1[0],y:H1[1],R:0},{n:'孔 2（外蓋 L）',x:H2[0],y:H2[1],R:0},{n:'孔 3（外蓋 R）',x:H1[0]+R_OFF,y:H1[1],R:1},{n:'孔 4（外蓋 R）',x:H2[0]+R_OFF,y:H2[1],R:1}];
+const prepRing=new THREE.Mesh(new THREE.TorusGeometry(0.36,0.06,8,28),new THREE.MeshBasicMaterial({color:0xef4444}));prepRing.material.userData.noGlow=true;prepRing.visible=false;
+/* [FIX 4] v1.3 組裝前處理（說明書 p.3）：六角長軸插進軸孔用手轉，刮掉塑膠殘屑；屑用固定數量的小方塊重複使用 */
+P.prep=new THREE.Group();
+{const r=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,5.0,6),mats.shaft);r.rotation.x=Math.PI/2;P.prep.add(r);P.prep.userData.rod=r;
+ const cg=new THREE.BoxGeometry(0.07,0.05,0.05),cm=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6});P.prep.userData.chips=[];
+ for(let i=0;i<8;i++){const c=new THREE.Mesh(cg,cm);P.prep.add(c);P.prep.userData.chips.push(c);}}
+for(const k in P)root.add(P[k]);
+root.add(prepRing);const prepLbl=label('');prepLbl.classList.add('must');prepLbl.style.display='none';
+
+/* ---------- 四種模式與步驟 ---------- */
+const MODES={
+  S1:{n:'S1 高速',d:'最高轉速｜最低扭力',h1:'long',late:true},
+  S2:{n:'S2 中速',d:'中等轉速｜中等扭力',h1:'short',late:true},
+  S3:{n:'S3 低速',d:'較低轉速｜較高扭力',h1:'long',late:false},
+  S4:{n:'S4 超低速',d:'最低轉速｜最高扭力',h1:'short',late:false}
+};
+const SH={long:{n:'六角長軸',len:9.0},short:{n:'六角短軸',len:3.3}};
+let mode='S1',STEPS=[],step=0,anim=0,playing=false,playT=0,spin=false,spinAng=0;
+/* 每個零件的關鍵位置：[步驟, 位置, 旋轉] ；第一個關鍵步驟之前不顯示 */
+let KF={};
+function V(x,y,z){return new THREE.Vector3(x,y,z);}
+function buildMode(m){
+  mode=m;const M=MODES[m];const lenA=SH[M.h1].len,lenB=SH[M.h1==='long'?'short':'long'].len;
+  const hexSlot=M.late?SLOT_IN:SLOT_OUT,rSlot=M.late?SLOT_OUT:SLOT_IN;
+  /* 軸長、齒輪在軸上的位置 */
+  const setShaft=(g,len,z)=>{g.userData.rod.scale.y=len;g.userData.len=len;g.userData.rod.position.z=1.25-z;};
+  setShaft(P.shaftA,lenA,hexSlot);setShaft(P.shaftB,lenB,hexSlot+DZ2);
+  const nmA=SH[M.h1].n,nmB=SH[M.h1==='long'?'short':'long'].n;
+  const S=[];
+  S.push({must:1,t:'組裝前：刮軸孔殘屑',d:'新外蓋的軸孔裡常有塑膠殘屑、毛邊。把六角長軸插進外蓋 L 的孔 1、孔 2（外蓋 R 的孔 3、孔 4 也一樣），用手來回轉幾圈，讓六角軸的稜角把殘屑刮掉，再把碎屑倒乾淨。4 個孔都要做。',w:'只能用手轉，不要用電鑽或電動工具，軸孔會被擴大、軸會晃（說明書 p.3）。屑清乾淨，最後才上油。'});
+  S.push({t:'安裝六角孔齒輪',d:'兩顆紅色六角孔齒輪，分別套進六角長軸和六角短軸的中央。'});
+  S.push({t:'認出外蓋 L',d:'拿出標有「1、2」的透明外蓋 L，照說明書 p.7 的方向放好：孔 2 在上、孔 1 在下，馬達座在左下。'});
+  if(M.late){
+    S.push({t:nmA+' 插孔 1',d:'把'+nmA+'插進外蓋 L 的「孔 1」。',w:'齒輪凸面要朝外。'});
+    S.push({t:nmB+' 插孔 2',d:'把'+nmB+'插進外蓋 L 的「孔 2」，齒輪凸面方向一致。'});
+    S.push({t:'圓孔齒輪套上孔 1 的軸',d:'拿一顆白色圓孔齒輪，凸面朝外，套進孔 1 的'+nmA+'（後裝：套在外側）。'});
+    S.push({t:'圓孔齒輪套上孔 2 的軸',d:'另一顆圓孔齒輪，凸面朝外，套進孔 2 的'+nmB+'。',w:'轉轉看六角長軸，四顆齒輪都要轉得順。'});
+  }else{
+    S.push({t:'圓孔齒輪先放孔 1',d:'拿一顆白色圓孔齒輪，凸面朝外，放在外蓋 L「孔 1」的位置（先放）。',w:'用手指輕輕扶住，軸穿過去之前不要讓它倒。'});
+    S.push({t:'圓孔齒輪先放孔 2',d:'另一顆圓孔齒輪，凸面朝外，放在「孔 2」的位置。',w:'一樣用手指扶住。'});
+    S.push({t:nmA+' 穿過齒輪插孔 1',d:'確認凸面朝外，'+nmA+'穿過第一顆圓孔齒輪，插進「孔 1」。'});
+    S.push({t:nmB+' 穿過齒輪插孔 2',d:nmB+'穿過第二顆圓孔齒輪，插進「孔 2」。',w:'轉轉看六角長軸，四顆齒輪都要轉得順。'});
+  }
+  S.push({t:'蝸桿齒輪裝上馬達',d:'蝸桿插進馬達軸心，末端和馬達外殼之間留 2–3 mm。',w:'方向不能反：長方形凸起（黃色）朝馬達。'});
+  S.push({t:'馬達裝進外蓋 L 尾端',d:'馬達銅片朝外，定位在外蓋 L 尾端的馬達座。'});
+  S.push({t:'蓋上外蓋 R',d:'對齊所有定位孔和軸，把標有「3、4」的外蓋 R 合上。'});
+  S.push({t:'鎖 3 顆自攻螺絲',d:'用十字起子鎖進 1、2、3 號孔。',w:'鎖到外蓋密合、螺絲頭和表面齊平就停，太大力會崩牙或壓住齒輪。'});
+  S.push({t:'裝曲柄',d:'兩支曲柄套進六角長軸兩端。完成 '+M.n+'（'+M.d+'）。'});
+  S.push({t:'上油（保養）',d:'針車油一小滴：外蓋 L 孔 1、2（最關鍵）、外蓋 R 孔 3、4、蝸桿和齒輪接觸面。',w:'不要太多，也不要讓油流進六角孔。',oil:true});
+  STEPS=S;
+  /* 關鍵位置 */
+  const zA=hexSlot,zB=hexSlot+DZ2;
+  const aPark=V(6.0,0.6,-3.2),bPark=V(8.4,2.0,-3.2);   /* 先在旁邊把齒輪套上軸 */   /* 先放在桌上 */
+  KF={
+    shaftA:[[0,aPark],[M.late?2:4,V(H1[0],H1[1],zA)]],
+    shaftB:[[0,bPark],[M.late?3:5,V(H2[0],H2[1],zB)]],
+    coverL:[[1,V(0,0,0)]],
+    roundA:M.late?[[4,V(H1[0],H1[1],rSlot)]]:[[2,V(H1[0],H1[1],rSlot)]],
+    roundB:M.late?[[5,V(H2[0],H2[1],rSlot+DZ2)]]:[[3,V(H2[0],H2[1],rSlot+DZ2)]],
+    motor:[[6,V(-4.6,-0.6,1.25)],[7,V(0.0,-0.6,1.25)]],   /* 馬達沿自己的軸，從齒輪盒後方（左邊）推進馬達座 */
+    worm:[[6,V(-4.25,-0.6,1.25)],[7,V(0.3,-0.6,1.25)]],
+    coverR:[[8,V(0,0,0)]],
+    screws:[[9,V(0,0,0)]],
+    crankA:[[10,V(H(M).x,H(M).y,1.25-SH.long.len/2-0.1)]],
+    crankB:[[10,V(H(M).x,H(M).y,1.25+SH.long.len/2+0.1)]]
+  };
+  /* 進場方向（第一次出現時從哪裡飛進來） */
+  ENTER={coverL:V(0,0,4),roundA:V(0,0,4),roundB:V(0,0,4),coverR:V(0,0,5),screws:V(0,0,3),crankA:V(0,0,-3),crankB:V(0,0,3),motor:V(0,0,4),worm:V(1.5,0,0),shaftA:V(0,0,4),shaftB:V(0,0,4)};
+  for(const k in KF)KF[k].forEach(f=>f[0]+=1);   /* 前面多了「組裝前」一步，其他步驟往後一格 */
+  KF.coverL.unshift([0,V(0,0,0)]);KF.prep=[[0,V(H1[0],H1[1],0.8)],[1,null]];ENTER.prep=V(0,0,4);
+  KF.coverR.unshift([0,V(R_OFF,0,0)],[1,null]);   /* [FIX 5] 組裝前：外蓋 R 放在旁邊，孔 3、4 也實際示範 */
+  setStep(0,true);renderSteps();renderModes();newOrder();
+}
+let ENTER={};const LIFT={shaftA:true,shaftB:true};
+function H(M){return M.h1==='long'?{x:H1[0],y:H1[1]}:{x:H2[0],y:H2[1]};}   /* 曲柄裝在長軸上 */
+function kfAt(k,s){const L=KF[k];let cur=null;for(const f of L)if(f[0]<=s)cur=f;return cur;}
+function prevPos(k,s){const L=KF[k];let prev=null;for(const f of L)if(f[0]<s)prev=f;return prev;}
+const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
+function poseParts(){
+  const a=ease(anim);
+  for(const k in KF){
+    const f=kfAt(k,step);const o=P[k];
+    if(!f||!f[1]){o.visible=false;continue;}
+    o.visible=true;let pos=f[1].clone();
+    if(f[0]===step&&a<1){const pv0=prevPos(k,step),pv=pv0&&pv0[1]?pv0:null;
+      if(pv&&LIFT[k]){const up=f[1].clone().add(V(0,0,4.5));pos=a<0.5?pv[1].clone().lerp(up,a*2):up.lerp(f[1],(a-0.5)*2);}   /* 軸：先拿到孔的正上方，再直直往下插 */
+      else{const from=pv?pv[1].clone():f[1].clone().add(ENTER[k]||V(0,0,3));pos=from.lerp(f[1],a);}}
+    o.position.copy(pos);
+  }
+  /* 這一步的零件發亮 */
+  for(const k in KF){const f=kfAt(k,step);setGlow(P[k],!!(f&&f[0]===step));}
+  oilGroup.visible=STEPS[step]&&STEPS[step].oil||showOil;
+}
+const glowMats=new Map();
+function setGlow(obj,on){obj.traverse(m=>{if(!m.isMesh||(m.material.userData&&m.material.userData.noGlow))return;if(on){if(!glowMats.has(m)){glowMats.set(m,m.material);const c=m.material.clone();c.emissive=new THREE.Color(0x0e7490);c.emissiveIntensity=0.9;m.material=c;}}else if(glowMats.has(m)){m.material.dispose();m.material=glowMats.get(m);glowMats.delete(m);}});}
+function setStep(s,instant){const was=step;step=Math.max(0,Math.min(STEPS.length-1,s));prepT=0;camFollow=step===0;if(was===0&&step!==0&&typeof orbitDefault==='function')orbitDefault();anim=instant?1:0;poseParts();renderSteps();caption();}
+function caption(){const S=STEPS[step];$('cap').innerHTML=`<b>${MODES[mode].n}｜Step ${step+1}/${STEPS.length}</b> `+(S.must?'<span class="badge">必做・關鍵</span>':'')+`${S.t}：${S.d}`+(S.w?`<span class="w">⚠ ${S.w}</span>`:'');}
+function renderSteps(){
+  const box=$('steps');box.innerHTML='';
+  STEPS.forEach((S,i)=>{const d=document.createElement('div');d.className='step'+(i===step?' on':'')+(i<step?' done':'')+(S.must?' must':'');
+    d.innerHTML=`<b>${i+1}</b>`+(S.must?'<span class="badge">必做</span>':'')+`${S.t}<div class="small">${S.d}</div>`+(S.w?`<span class="warn">⚠ ${S.w}</span>`:'');d.onclick=()=>{playing=false;updPlay();setStep(i);};box.appendChild(d);});
+}
+function renderModes(){
+  const box=$('modes');box.innerHTML='';
+  for(const k in MODES){const b=document.createElement('button');b.className='btn'+(k===mode?' on':'');b.innerHTML=`${MODES[k].n}<small>${MODES[k].d.split('｜')[0]}</small>`;b.onclick=()=>{playing=false;updPlay();buildMode(k);toast(MODES[k].n+'：長軸插孔 '+(MODES[k].h1==='long'?'1':'2')+'，圓孔齒輪'+(MODES[k].late?'後裝':'先放'));};box.appendChild(b);}
+  for(const k in MODES)$('m-'+k).classList.toggle('on',k===mode);
+  $('qMode').textContent=MODES[mode].n;
+}
+
+/* ---------- 上油點 ---------- */
+const oilGroup=new THREE.Group();root.add(oilGroup);
+const OIL=[
+  {n:'外蓋 L 孔 1',p:V(H1[0],H1[1],ZL-0.42),key:1},
+  {n:'外蓋 L 孔 2',p:V(H2[0],H2[1],ZL-0.42),key:1},
+  {n:'外蓋 R 孔 3',p:V(H1[0],H1[1],ZR+0.42)},
+  {n:'外蓋 R 孔 4',p:V(H2[0],H2[1],ZR+0.42)},
+  {n:'蝸桿接觸面',p:V(0.75,-0.3,1.25)}
+];
+const dropGeo=new THREE.SphereGeometry(0.16,14,10);dropGeo.scale(1,1,1.35);
+const dropMat=new THREE.MeshStandardMaterial({color:0x22c55e,emissive:0x166534,emissiveIntensity:.8,transparent:true,opacity:.92});
+OIL.forEach(o=>{const m=new THREE.Mesh(dropGeo,dropMat);m.position.copy(o.p);oilGroup.add(m);o.mesh=m;o.lbl=label('🛢 '+o.n+(o.key?'（最關鍵）':''),true);});
+let showOil=false;
+/* 練習 2 的點擊熱區（看不見的球）：5 個要上油、4 個不要 */
+const HOT=[
+  ...OIL.map((o,i)=>({n:o.n,p:o.p.clone(),ok:true,i})),
+  {n:'六角孔齒輪中間的六角孔',p:V(H1[0],H1[1],1.0),ok:false,why:'油流進六角孔，軸會左右滑動，機構卡住（p.34）。'},
+  {n:'馬達後面的銅片',p:V(MOTOR_TERM.x,-0.6+MOTOR_TERM.y,1.25),ok:false,why:'銅片是接電線的地方，不用上油；沾油還會沾灰塵。'},
+  {n:'自攻螺絲',p:V(SCREW_POS[0][0],SCREW_POS[0][1],ZR+WALL+0.1),ok:false,why:'螺絲不用上油，鎖到齊平就好。'},
+  {n:'齒輪外圈整圈塗滿',p:V(H2[0]+0.9,H2[1]+0.3,1.6),ok:false,why:'不要塗滿，油太多會沾灰塵、加速磨耗；只滴蝸桿接觸面。'}
+];
+const hotMat=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});
+HOT.forEach(h=>{h.mesh=new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8),hotMat);h.mesh.position.copy(h.p);h.mesh.userData.hot=h;root.add(h.mesh);h.mesh.visible=false;});
+let oilQuiz=null;
+function startOilQuiz(){
+  playing=false;updPlay();setStep(STEPS.length-2,true);showOil=false;oilGroup.visible=false;
+  oilQuiz={found:new Set(),wrong:0};HOT.forEach(h=>h.mesh.visible=true);
+  OIL.forEach(o=>o.mesh.visible=false);
+  $('oilRes').innerHTML='在 3D 畫面點出要上油的地方（0 / 5）。';toast('點出 5 個要上油的地方');
+  if(innerWidth<1024)stage.scrollIntoView({behavior:'smooth'});
+}
+function oilClick(h){
+  if(!oilQuiz)return;
+  if(h.ok){if(!oilQuiz.found.has(h.i)){oilQuiz.found.add(h.i);OIL[h.i].mesh.visible=true;oilGroup.visible=true;toast('✔ '+h.n+(OIL[h.i].key?'：最關鍵的潤滑位置':''));}}
+  else{oilQuiz.wrong++;toast('✘ '+h.n+'：'+h.why);}
+  const n=oilQuiz.found.size;
+  $('oilRes').innerHTML=`找到 <b class="ok">${n} / 5</b>，點錯 <b class="bad">${oilQuiz.wrong}</b> 次。`;
+  if(n===5){$('oilRes').innerHTML+=` <span class="ok">全部找到了！</span>${oilQuiz.wrong?'再練一次，試試看一次都不點錯。':'一次都沒點錯，很棒！'}`;oilQuiz=null;HOT.forEach(x=>x.mesh.visible=false);showOil=true;setTimeout(()=>toast('全部找到！記得：每點一小滴，不要流進六角孔'),1600);}
+}
+
+/* ---------- 練習 1：排順序 ---------- */
+/* [FIX 5] 練習 2：刮軸孔觀念題 */
+const PREP_Q=[
+  {q:'新外蓋的軸孔裡有塑膠殘屑、毛邊，組裝前要怎麼處理？',o:[['把六角長軸插進孔裡，用手來回轉幾圈刮掉，再把屑倒乾淨',1,'對！六角軸的稜角剛好可以把殘屑刮掉（說明書 p.3）。'],['用電鑽裝鑽頭把孔鑽大一點',0,'不行：軸孔被擴大，軸會晃、齒輪咬不準。'],['直接滴油，讓它自己變順',0,'不行：屑和油混在一起變黏泥，反而更緊。先刮、清乾淨，最後才上油。'],['不用管，組起來轉一轉就好',0,'殘屑會卡住軸，轉不順、耗電，馬達也容易燒。']]},
+  {q:'要刮哪幾個孔？',o:[['只刮外蓋 L 的孔 1、2',0,'外蓋 R 的孔 3、4 也是軸的摩擦面，一樣要刮。'],['外蓋 L 孔 1、2 和外蓋 R 孔 3、4，4 個都要',1,'對！4 個軸孔都要刮。'],['只刮會卡的那個孔',0,'組裝前先全部刮，比組好再拆開省時間。']]},
+  {q:'刮孔和上油，哪個先？',o:[['先刮孔、把屑倒乾淨，組好最後才上油',1,'對！順序是：刮孔 → 組裝 → 上油。'],['先上油再刮，比較好刮',0,'油會把屑黏在孔裡，倒不出來。']]}
+];
+function renderPrepQ(){const box=$('prepQ');box.innerHTML='';let ok=0;
+  PREP_Q.forEach((Q,qi)=>{const p=document.createElement('div');p.className='qq';p.textContent=(qi+1)+'. '+Q.q;box.appendChild(p);
+    const o=document.createElement('div');o.className='qopt';const fb=document.createElement('div');fb.className='small';
+    Q.o.slice().sort(()=>Math.random()-0.5).forEach(op=>{const b=document.createElement('button');b.className='btn';b.textContent=op[0];
+      b.onclick=()=>{if(o.dataset.done)return;b.classList.add(op[1]?'right':'wrong');fb.innerHTML=(op[1]?'<span class="ok">✔ </span>':'<span class="bad">✘ </span>')+op[2];
+        if(op[1]){o.dataset.done=1;ok++;if(ok===PREP_Q.length){fb.innerHTML+=' <span class="ok">全部答對！</span>';setStep(0,true);toast('記住：4 個孔都要刮，用手轉，不用電鑽');}}};o.appendChild(b);});
+    box.appendChild(o);box.appendChild(fb);});
+}
+let ordState=null;
+function newOrder(){
+  const idx=STEPS.map((s,i)=>i).filter(i=>!STEPS[i].oil);
+  const sh=idx.slice().sort(()=>Math.random()-0.5);
+  ordState={next:0,wrong:0,total:idx.length};
+  const box=$('ord');box.innerHTML='';$('ordDone').innerHTML='';
+  sh.forEach(i=>{const b=document.createElement('button');b.className='btn';b.textContent=STEPS[i].t;b.onclick=()=>{
+    if(i===ordState.next){b.classList.add('used');b.textContent=(i+1)+'. '+STEPS[i].t;ordState.next++;setStep(i,false);
+      if(ordState.next===ordState.total){$('ordDone').innerHTML=`<span class="ok">完成！</span> ${MODES[mode].n} 共 ${ordState.total} 步，點錯 ${ordState.wrong} 次。換一個速度模式再練一次，注意圓孔齒輪「先放」和「後裝」的差別。`;}
+    }else{ordState.wrong++;toast('還不是這一步。下一步是第 '+(ordState.next+1)+' 步'+(ordState.next===0?'（提示：第 1 步是組裝前必做的刮軸孔）':ordState.next>=3&&ordState.next<=6?'（提示：這種模式圓孔齒輪是「'+(MODES[mode].late?'後裝':'先放')+'」）':''));}
+  };box.appendChild(b);});
+}
+
+/* ---------- 相機（自寫軌道，r128 沒有 OrbitControls） ---------- */
+const orbit={th:0.55,ph:0.95,r:15,t:V(0.8,4.6,-0.8)};
+function orbitDefault(){
+  const portrait=stage.clientHeight>stage.clientWidth;
+  root.updateMatrixWorld(true);orbit.t.copy(root.localToWorld(V(0.5,0.9,1.25)));
+  if(VIEW==='flat'){orbit.th=0.55;orbit.ph=0.95;}else{orbit.th=0.62;orbit.ph=1.12;}
+  orbit.r=portrait?22:17.5;if(portrait)orbit.t.y+=1.2;
+}
+function setView(v){
+  VIEW=v;
+  if(v==='flat'){root.rotation.set(-Math.PI/2,0,0);root.position.set(0,3.6,0);}else{root.rotation.set(0,0,0);root.position.set(0,2.7,-1.25);}
+  document.querySelectorAll('#views .btn').forEach(b=>b.classList.toggle('on',b.dataset.v===v));orbitDefault();
+}
+orbitDefault();
+const ptrs=new Map();let pinch0=0,down=null;
+const cv=renderer.domElement,ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+cv.addEventListener('pointerdown',e=>{camFollow=false;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture(e.pointerId);down={x:e.clientX,y:e.clientY,t:performance.now()};
+  if(ptrs.size===2){const a=[...ptrs.values()];pinch0=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}});
+cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===1){orbit.th-=dx*0.007;orbit.ph=Math.max(0.15,Math.min(2.9,orbit.ph-dy*0.006));}
+  else if(ptrs.size===2){const a=[...ptrs.values()];const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch0>0)orbit.r=Math.max(5,Math.min(40,orbit.r*pinch0/d));pinch0=d;}});
+const pEnd=e=>{
+  if(down&&ptrs.size===1&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<6&&performance.now()-down.t<450)clickAt(e);
+  ptrs.delete(e.pointerId);if(ptrs.size<2)pinch0=0;down=null;};
+cv.addEventListener('pointerup',pEnd);cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);down=null;});
+cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.max(5,Math.min(40,orbit.r*(e.deltaY>0?1.1:0.9)));},{passive:false});
+cv.addEventListener('dblclick',orbitDefault);
+function clickAt(e){
+  if(!oilQuiz)return;
+  const rc=cv.getBoundingClientRect();ndc.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(HOT.map(h=>h.mesh));
+  if(hits.length)oilClick(hits[0].object.userData.hot);else toast('這裡不用上油，再找找看');
+}
+
+/* ---------- UI ---------- */
+let toastT=0;function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';toastT=2.8;}
+function updPlay(){$('bPlay').textContent=playing?'⏸ 暫停':'▶ 自動播放';}
+$('bPrev').onclick=()=>{playing=false;updPlay();setStep(step-1,true);};
+$('bNext').onclick=()=>{playing=false;updPlay();setStep(step+1);};
+$('bPlay').onclick=()=>{playing=!playing;if(playing&&step>=STEPS.length-1)setStep(0,true);playT=0;updPlay();};
+$('bSpin').onclick=()=>{spin=!spin;$('bSpin').classList.toggle('on',spin);if(spin&&step<6)toast('要裝到第 7 步（四顆齒輪都裝好）才轉得起來');};
+$('bShowOil').onclick=()=>{showOil=!showOil;$('bShowOil').textContent=showOil?'隱藏上油位置':'顯示上油位置';if(showOil){OIL.forEach(o=>o.mesh.visible=true);setStep(STEPS.length-1,true);}poseParts();};
+$('bGoQuizOil').onclick=()=>{document.querySelector('#tabs button[data-t="quiz"]').click();startOilQuiz();};
+$('bOilQuiz').onclick=startOilQuiz;$('bOrdNew').onclick=newOrder;$('bPrepQ').onclick=renderPrepQ;renderPrepQ();
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.t));
+  if(b.dataset.t==='oil'){showOil=true;$('bShowOil').textContent='隱藏上油位置';OIL.forEach(o=>o.mesh.visible=true);setStep(STEPS.length-1,true);}
+});
+window.addEventListener('keydown',e=>{if(e.code==='ArrowRight'){$('bNext').click();}else if(e.code==='ArrowLeft'){$('bPrev').click();}else if(e.code==='Space'){e.preventDefault();$('bPlay').click();}});
+
+/* ---------- 主迴圈 ---------- */
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+window.addEventListener('resize',()=>{resize();orbitDefault();});
+const clock=new THREE.Clock();const tmpV=new THREE.Vector3();
+function frame(dt){
+  if(anim<1&&!window.__freeze){anim=Math.min(1,anim+dt/1.1);poseParts();}
+  if(playing){playT+=dt;if(anim>=1&&playT>3.2){playT=0;if(step<STEPS.length-1)setStep(step+1);else{playing=false;updPlay();}}}
+  /* 組裝前：六角軸在孔 1、孔 2 輪流來回轉，殘屑從孔口掉出來 */
+  /* [FIX 5] 組裝前：孔 1→2→3→4 輪流示範；六角軸插進去、用手來回轉、碎屑掉出孔口、拔出；鏡頭跟著放大孔口 */
+  prepRing.visible=false;prepLbl.style.display='none';
+  if(step===0&&P.prep.visible&&anim>=1){
+    if(!window.__freeze)prepT+=dt;
+    const CYC=3.2,hi=Math.floor(prepT/CYC)%4,u=(prepT%CYC)/CYC,h=PREP_HOLES[hi],sg=h.R?1:-1;
+    const ins=u<0.18?u/0.18:u>0.85?(1-u)/0.15:1;   /* 插入 → 轉 → 拔出 */
+    const zIn=h.R?1.7:0.8;P.prep.position.set(h.x,h.y,zIn+sg*(1-ease(ins))*2.6);
+    P.prep.userData.rod.rotation.y=(u>0.18&&u<0.85)?Math.sin(prepT*6)*1.3:0;
+    P.prep.userData.chips.forEach((c,i)=>{const v=((prepT*0.9+i/8)%1);const on=u>0.25&&u<0.95;c.visible=on;const a=i*2.4;
+      c.position.set(Math.cos(a)*0.24*(1+v*0.6),Math.sin(a)*0.24-v*v*2.2,sg*(0.95+v*0.6)-(h.R?0.0:0));c.rotation.set(v*9,i,v*5);});
+    const pulse=1+Math.sin(prepT*7)*0.12;prepRing.visible=true;prepRing.scale.set(pulse,pulse,pulse);prepRing.position.set(h.x,h.y,h.R?ZR+WALL+0.06:ZL-WALL-0.06);
+    prepRing.getWorldPosition(tmpV);const wp=tmpV.clone();
+    if(camFollow){orbit.t.lerp(wp,Math.min(1,dt*3));const rT=(stage.clientHeight>stage.clientWidth)?12:9.5;orbit.r+=(rT-orbit.r)*Math.min(1,dt*2.5);
+      const thT=h.R?0.5:-2.5;let d=thT-orbit.th;d=Math.atan2(Math.sin(d),Math.cos(d));orbit.th+=d*Math.min(1,dt*2.2);}
+    const rc0=cv.getBoundingClientRect();wp.project(camera);
+    if(wp.z<1){prepLbl.style.display='block';prepLbl.textContent='🔧 刮 '+h.n+'：用手轉，不用電鑽';prepLbl.style.left=((wp.x+1)/2*rc0.width)+'px';prepLbl.style.top=((1-wp.y)/2*rc0.height)+'px';}
+  }
+  /* 轉轉看：裝到第 7 步以後齒輪才轉；相鄰的軸反方向轉 */
+  if(spin&&step>=6){spinAng+=dt*2.2;P.shaftA.rotation.z=spinAng;P.shaftB.rotation.z=-spinAng*0.7;P.roundA.rotation.z=-spinAng*1.6;P.roundB.rotation.z=spinAng*1.1;P.worm.rotation.x=spinAng*6;}
+  const ph=performance.now()/1000;
+  OIL.forEach((o,i)=>{o.mesh.position.z=o.p.z+Math.sin(ph*3+i)*0.06;});
+  camera.position.set(orbit.t.x+orbit.r*Math.sin(orbit.ph)*Math.sin(orbit.th),orbit.t.y+orbit.r*Math.cos(orbit.ph),orbit.t.z+orbit.r*Math.sin(orbit.ph)*Math.cos(orbit.th));
+  camera.lookAt(orbit.t);
+  const rc=cv.getBoundingClientRect();
+  OIL.forEach(o=>{const vis=oilGroup.visible&&o.mesh.visible;if(!vis){o.lbl.style.display='none';return;}o.mesh.getWorldPosition(tmpV);tmpV.project(camera);if(tmpV.z>1){o.lbl.style.display='none';return;}o.lbl.style.display='block';o.lbl.style.left=((tmpV.x+1)/2*rc.width)+'px';o.lbl.style.top=((1-tmpV.y)/2*rc.height)+'px';});
+  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.display='none';}
+}
+function animate(){requestAnimationFrame(animate);let dt=clock.getDelta();if(dt>0.1)dt=0.1;frame(dt);renderer.render(scene,camera);}
+document.querySelectorAll('#views .btn').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+buildMode('S1');resize();setView('manual');animate();
+window.__gb={setView,setAnim(a){anim=a;poseParts();},orbit,camera,setStep,buildMode,startOilQuiz,oilClick,HOT,get step(){return step;},get STEPS(){return STEPS;},P,frame,newOrder};
+</script>
+</body>
+</html>

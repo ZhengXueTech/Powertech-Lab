@@ -1,0 +1,2054 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<script>/* 研發站橋接：讓「頁內分頁切換、下載、列印」在整合網站裡也能用。
+   線上版（ONLINE=true）的瀏覽框不准直接下載和列印，所以改請外層網站代為存檔；列印改成 A4 1:1 PDF。 */
+(()=>{
+const ONLINE=false;
+const $=i=>document.getElementById(i);
+let ev='';
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data)return;
+  if(e.data.ptEv&&window.__qd){if(window.__qd.EV!==e.data.ptEv)window.__qd.setEvent(e.data.ptEv);ev=e.data.ptEv;}
+  if(e.data.ptTab){   /* 直接開某個分頁：先關掉開場和說明，手機把面板打開 */
+    if($('intro')&&!$('intro').classList.contains('hidden')&&$('btnStart'))$('btnStart').click();
+    if($('help'))$('help').classList.add('hidden');
+    if($('panel')&&$('panel').classList.contains('closed')&&$('btnPanel'))$('btnPanel').click();
+    const b=document.querySelector('.tabbtn[data-tab="'+e.data.ptTab+'"]');if(b)b.click();
+  }
+});
+/* 在模擬器裡切換清道達人／三分高手時，上方選單跟著換 */
+setInterval(()=>{if(ev&&window.__qd&&window.__qd.EV!==ev){ev=window.__qd.EV;parent.postMessage({ptEvIs:ev},'*');}},400);
+const bytes=url=>{const i=url.indexOf(','),b=url.slice(i+1);
+  if(!/;base64/.test(url.slice(0,i)))return new TextEncoder().encode(decodeURIComponent(b));
+  const s=atob(b),u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k);return u;};
+const click=HTMLAnchorElement.prototype.click;
+/* data: 網址在有些瀏覽器會丟掉中文檔名，一律改用 Blob */
+HTMLAnchorElement.prototype.click=function(){
+  if(!(this.download&&this.href.startsWith('data:')))return click.call(this);
+  if(ONLINE)return send(this.download,bytes(this.href));
+  const type=this.href.slice(5).split(/[;,]/)[0],u=URL.createObjectURL(new Blob([bytes(this.href)],{type}));
+  this.href=u;click.call(this);setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+if(!ONLINE)return;
+function send(filename,data){parent.postMessage({ptSave:{filename,data}},'*');}
+/* 一頁 A4 PDF：300 dpi 圖，頁面固定 210×297 mm，印 100% 就是 1:1 */
+function pdf(jpg,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let n=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);n+=u.length;};
+  const obj=(i,x)=>{off[i]=n;add(i+' 0 obj\n');add(x);};
+  const W=(210/25.4*72).toFixed(3),H=(297/25.4*72).toFixed(3),c='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  obj(4,'<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream\nendobj\n');
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  const out=new Uint8Array(n);let p=0;for(const u of parts){out.set(u,p);p+=u.length;}return out;
+}
+window.open=()=>{let html='';return {document:{write(t){html+=t;},close(){
+  const svg=(html.match(/<svg[\s\S]*?<\/svg>/)||[])[0],name=(html.match(/<title>([^<]*)/)||[])[1]||'製作圖';if(!svg)return;
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    send(name+'.pdf',pdf(bytes(c.toDataURL('image/jpeg',.93)),c.width,c.height));};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}}};};
+addEventListener('DOMContentLoaded',()=>{const b=$('btnFabPrint');if(b)b.textContent='⬇ 下載 PDF（列印用）';});
+})();
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PowerTech 遙控組模擬器 v2.8（清道達人＋三分高手）</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/* 清道達人模擬器：給國中遙控組隊員團練與老師講解用
+   深藍黑底＋青色霓虹；左邊 3D 場地，右邊（手機為下方）面板 */
+:root{--bg:#070b14;--panel:rgba(10,18,32,.94);--ink:#e6f1ff;--dim:#8aa0bd;--cyan:#22d3ee;--amber:#fbbf24;--red:#f87171;--green:#4ade80;--line:rgba(34,211,238,.25)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC',system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.orb{font-family:'Orbitron','Noto Sans TC',sans-serif}.mono{font-family:'Share Tech Mono',monospace}
+button{font-family:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{display:flex;height:100%;width:100%}
+#stage{position:relative;flex:1;height:100%;overflow:hidden;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+#panel{width:380px;height:100%;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;z-index:20}
+#evbar{display:flex;gap:6px;padding:8px 10px 0}
+#evbar button{flex:1;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--dim);border-radius:10px;padding:8px 4px;font-size:15px;cursor:pointer}
+#evbar button.on{border-color:var(--amber);color:#04121a;background:var(--amber);font-weight:700}   /* [FIX 16] 競賽項目切換 */
+#tabs{display:flex;border-bottom:1px solid var(--line)}
+#tabs button{flex:1;background:none;border:0;color:var(--dim);padding:12px 4px;font-size:14px;cursor:pointer;border-bottom:2px solid transparent}
+#tabs button.on{color:var(--cyan);border-bottom-color:var(--cyan);font-weight:700}
+#pbody{flex:1;overflow-y:auto;padding:14px}
+.sec{display:none}.sec.on{display:block}
+h3{margin:4px 0 10px;font-size:16px;color:var(--cyan)}
+h4{margin:14px 0 6px;font-size:14px;color:var(--amber)}
+p,li{font-size:14px;line-height:1.6}
+.small{font-size:12px;color:var(--dim);line-height:1.5}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:pointer;background:rgba(255,255,255,.02)}
+.card:hover{border-color:var(--cyan)}
+.card.on{border-color:var(--cyan);background:rgba(34,211,238,.08)}
+.card b{color:var(--ink);font-size:14px}
+.card .body{display:none;margin-top:6px;font-size:13px;line-height:1.65;color:#cfe0f5}
+.card.on .body{display:block}
+.btn{background:rgba(34,211,238,.12);border:1px solid var(--cyan);color:var(--ink);padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;margin:3px 4px 3px 0}
+.btn:hover{background:rgba(34,211,238,.25)}
+.btn.amber{border-color:var(--amber);background:rgba(251,191,36,.12)}
+.btn.red{border-color:var(--red);background:rgba(248,113,113,.12)}
+.btn.big{width:100%;padding:12px;font-size:16px;font-weight:700}
+.btn.on{background:var(--cyan);color:#04121a;font-weight:700}
+.row{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px}
+.row label{flex:0 0 112px;color:#cfe0f5}
+.row input[type=range]{flex:1}
+.row .val{flex:0 0 64px;text-align:right;font-family:'Share Tech Mono',monospace;color:var(--cyan)}
+select,input[type=text],textarea{background:#0d1726;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px;font-size:14px;width:100%}
+.note{border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.08);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.6;color:#fde9b0;margin:10px 0}
+.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--amber)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t td,table.t th{border-bottom:1px solid var(--line);padding:5px 4px;text-align:left}
+table.t th{color:var(--dim);font-weight:500}
+/* HUD */
+#hud{position:absolute;left:12px;top:10px;pointer-events:none;z-index:5;text-shadow:0 1px 3px #000}
+#hud .ttl{font-size:13px;color:var(--cyan);letter-spacing:1px}
+#hud .tm{font-size:34px;font-weight:900;line-height:1.1}
+#hud .ln{font-size:14px;margin-top:2px}
+#msg{position:absolute;left:50%;top:22%;transform:translateX(-50%);font-size:28px;font-weight:900;color:var(--amber);text-shadow:0 2px 8px #000;pointer-events:none;z-index:6;text-align:center;white-space:pre-line}
+#toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:rgba(10,18,32,.92);border:1px solid var(--amber);border-radius:10px;padding:8px 14px;font-size:14px;max-width:86%;z-index:7;display:none;text-align:center}
+#caption{position:absolute;left:50%;top:56px;transform:translateX(-50%);background:rgba(10,18,32,.88);border:1px solid var(--cyan);border-radius:10px;padding:8px 14px;font-size:14px;max-width:70%;z-index:6;display:none;text-align:center}
+#tr{position:absolute;right:10px;top:10px;display:flex;gap:6px;z-index:8;flex-wrap:wrap;justify-content:flex-end}
+#tr button{background:rgba(10,18,32,.85);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 10px;font-size:13px;cursor:pointer}
+#keys{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--dim);background:rgba(10,18,32,.7);border-radius:8px;padding:6px 10px;z-index:5;line-height:1.6}
+.lbl{position:absolute;font-size:12px;color:#fff;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:5px;pointer-events:none;transform:translate(-50%,-50%);z-index:4;white-space:nowrap}
+#editInfo{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(10,18,32,.9);border:1px solid var(--cyan);border-radius:8px;padding:6px 12px;font-size:13px;z-index:6;display:none}
+/* 觸控 */
+#touch{position:absolute;inset:0;pointer-events:none;z-index:9;display:none}
+.joy{position:absolute;bottom:26px;width:150px;height:150px;border-radius:50%;border:2px solid rgba(34,211,238,.35);background:rgba(34,211,238,.06);pointer-events:auto;opacity:.55;touch-action:none}
+.joy.active{opacity:.95}
+.joy .knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(34,211,238,.45);border:2px solid var(--cyan)}
+.joy .tag{position:absolute;top:-20px;width:100%;text-align:center;font-size:11px;color:var(--dim)}
+#joyL{left:22px}#joyR{right:22px}
+#tbtns{position:absolute;bottom:190px;right:12px;display:grid;grid-template-columns:repeat(2,64px);gap:6px;pointer-events:auto}   /* [FIX 14] 按鍵變多，改兩欄 */
+#tbtns button{width:64px;height:40px;border-radius:10px;border:1px solid var(--cyan);background:rgba(10,18,32,.75);color:var(--ink);font-size:14px;touch-action:none}
+#tbtns button.on{background:var(--cyan);color:#04121a}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50;padding:12px}
+.modal.on{display:flex}
+.mbox{background:#0b1424;border:1px solid var(--cyan);border-radius:14px;max-width:620px;width:100%;max-height:90vh;overflow-y:auto;padding:18px 20px}
+.mbox h2{margin:0 0 8px;color:var(--cyan);font-size:22px}
+#fab{display:none;position:absolute;right:12px;bottom:12px;z-index:30;background:var(--cyan);color:#04121a;border:0;border-radius:24px;padding:10px 16px;font-weight:700;font-size:14px}
+.credit{font-size:11px;color:var(--dim);line-height:1.6;margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
+.qopt{display:block;width:100%;text-align:left;margin:4px 0}
+@media (max-width:1023px){
+  #panel{position:absolute;left:0;right:0;bottom:0;width:auto;height:56dvh;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;transition:transform .25s}
+  #panel.closed{transform:translateY(105%)}
+  #fab{display:block}
+  #keys{display:none}
+  #hud .tm{font-size:26px}
+  .joy{width:130px;height:130px}
+  #hud{top:52px}
+  #msg{font-size:22px}
+  #toast{bottom:auto;top:150px;max-width:92%}
+  #tr{left:8px;right:8px;justify-content:flex-start}
+  #tr button{padding:6px 8px;font-size:12px}
+  #fab{right:auto;left:50%;transform:translateX(-50%);bottom:10px}
+  #tbtns{bottom:176px}
+  #caption{max-width:92%;top:auto;bottom:62%}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="hud">
+      <div class="ttl orb" id="hTtl">清道達人 v2.8</div>
+      <div class="tm orb" id="hTime">FREE</div>
+      <div class="ln" id="hBalls">集球區 0 / 8</div>
+      <div class="ln" id="hHold">車上 0 / 8</div>
+      <div class="ln small" id="hState">自由練習</div>
+    </div>
+    <div id="msg"></div>
+    <div id="caption"></div>
+    <div id="toast"></div>
+    <div id="editInfo"></div>
+    <div id="tr">
+      <button id="bHelp">操作說明</button>
+      <button id="bCam">視角：俯瞰</button>
+      <button id="bReset">重設視角</button>
+      <button id="bSnd">音效：關</button>
+    </div>
+    <div id="keys"></div>
+    <div id="touch">
+      <div class="joy" id="joyL"><div class="tag" id="tagL">左輪 ↑前進 ↓後退</div><div class="knob"></div></div>
+      <div class="joy" id="joyR"><div class="tag" id="tagR">右輪 ↑前進 ↓後退</div><div class="knob"></div></div>
+      <div id="tbtns">
+        <button id="tIn">收球</button>
+        <button id="tOut">吐球</button>
+        <button id="tBrush">常開</button>
+        <button id="tDump">後門＋</button>
+        <button id="tClose">後門－</button>
+        <button id="tSlow">微調</button>
+        <button id="tFix">維修</button>
+      </div>
+    </div>
+    <button id="fab">☰ 面板</button>
+  </div>
+  <div id="panel">
+    <div id="evbar"><button id="evS" class="on">🧹 清道達人</button><button id="ev3">🏀 三分高手</button></div>
+    <div id="tabs">
+      <button data-t="rules" class="on">規則導讀</button>
+      <button data-t="field">場地</button>
+      <button data-t="robot">機器人</button>
+      <button data-t="run">實測</button>
+    </div>
+    <div id="pbody">
+      <!-- 規則導讀 -->
+      <div class="sec on" id="s-rules">
+        <h3>規則導讀</h3>
+        <p class="small">點一張卡片，場地上對應的地方會亮起來；有示範的卡片會自動開車示範。示範中碰方向鍵或搖桿就停下來，換你自己開。</p>
+        <div id="cards"></div>
+        <div><button class="btn" id="bReplay">重播示範</button><button class="btn red" id="bStop">停止示範</button></div>
+        <h4>規則小測驗</h4>
+        <div id="quiz"></div>
+        <div class="note" id="rulesNote">本模擬器依〈2026 iSTEAM--PowerTech 全能賽競賽規則〉115.11.27 版製作。場地位置照規則圖換算，可能差幾公分；木柱與圍牆粗細高度、大球尺寸、齒輪檔位為推測值（圍牆與木柱可在「場地」頁照實測修改）。僅供練習，一切以大會公告與現場為準。</div>
+      </div>
+      <!-- 場地 -->
+      <div class="sec" id="s-field">
+        <h3>場地設定</h3>
+        <div id="fldS">
+        <div class="row"><label>場地版本</label><select id="preset"></select></div>
+        <p class="small" id="presetInfo"></p>
+        <h4>球的位置與大小</h4>
+        <button class="btn" id="bEdit">✋ 開始編輯球位置</button>
+        <p class="small">編輯時直接拖曳場上的球；點一下球可以改大小或刪除。位置每 0.5 公分對齊一格。</p>
+        <div id="selBox" style="display:none">
+          <div class="row"><label>選取的球</label><span id="selTxt" class="mono"></span></div>
+          <button class="btn" id="bSmall">改小球</button><button class="btn" id="bBig">改大球</button><button class="btn red" id="bDel">刪除</button>
+        </div>
+        <div><button class="btn" id="bAddS">＋ 小球</button><button class="btn" id="bAddB">＋ 大球</button></div>
+        <div class="row"><label>小球直徑</label><input type="range" id="rS" min="3" max="5" step="0.1"><span class="val" id="vS"></span></div>
+        <div class="row"><label>大球直徑</label><input type="range" id="rB" min="4" max="8" step="0.1"><span class="val" id="vB"></span></div>
+        <div class="row"><label>小球／大球分數</label><input type="text" id="pts" style="width:90px" placeholder="1,4"><span class="small">只在算分制使用</span></div>
+        <div class="row"><label>計分方式</label><select id="mode"><option value="time">收完計秒（2026）</option><option value="points">進球算分（舊制）</option></select></div>
+        <h4>木棒（圍牆與場中木柱是同一種，推測值，可照實際場地修改）</h4>
+        <div class="row"><label>木棒直徑</label><input type="range" id="rRod" min="1.5" max="4" step="0.1"><span class="val" id="vRod"></span></div>
+        <div class="row"><label>木棒間空隙</label><input type="range" id="rGap" min="2.5" max="5" step="0.1"><span class="val" id="vGap"></span></div>
+        <p class="small" id="geoInfo"></p>
+        <h4>擋板</h4>
+        <div class="row"><label>擋板高度</label><input type="range" id="rBaf" min="2" max="7" step="0.5"><span class="val" id="vBaf"></span></div>
+        <h4>抽籤擺球</h4>
+        <label class="row"><input type="checkbox" id="cCorner" checked> 角落的球固定（只抽場中的球）</label>
+        <button class="btn amber" id="bDraw">🎲 抽籤擺球</button>
+        <h4>儲存與分享</h4>
+        <div class="row"><input type="text" id="custName" placeholder="自訂場地名稱（例：2026 市賽現場）"></div><button class="btn" id="bSave">存成自訂場地</button><button class="btn" id="bExport">複製分享碼</button>
+        <textarea id="code" rows="2" placeholder="貼上分享碼後按「匯入」"></textarea>
+        <button class="btn" id="bImport">匯入</button><button class="btn red" id="bRestore">恢復此版本預設</button>
+        </div>
+        <div id="fld3" style="display:none">
+          <h4>籃框（每年不同，照當年規則調整）</h4>
+          <div class="row"><label>前板高</label><input type="range" id="bFront" min="5" max="20" step="0.5"><span class="val" id="vbFront"></span></div>
+          <div class="row"><label>籃框深度</label><input type="range" id="bDepth" min="6" max="20" step="0.5"><span class="val" id="vbDepth"></span></div>
+          <div class="row"><label>背板高</label><input type="range" id="bBack" min="18" max="45" step="1"><span class="val" id="vbBack"></span></div>
+          <p class="small">預設前板 10、深 10、背板 30 cm 是推測值；研發站〈落點模擬〉用的是前板 15、深 12。放開滑桿就重建場地，設定存在這台電腦。</p>
+          <button class="btn" id="bBasketReset">恢復預設籃框</button>
+          <h4>投射區</h4>
+          <div class="row"><label>超出投射區</label><select id="tLine"><option value="block">擋住（開不出去）</option><option value="warn">可以開出去，超線出手會記錄</option></select></div>
+          <p class="small">規則 15-2 競賽方式 5：投球時，機構正投影面積不可超過投射區。規則沒寫罰則，以裁判判定為準。</p>
+          <h4>教學輔助</h4>
+          <label class="row"><input type="checkbox" id="tTraj"> 顯示預測軌跡</label>
+          <label class="row"><input type="checkbox" id="tDrag"> 考慮空氣阻力（關掉＝理想拋物線，可和理化課對照）</label>
+          <p class="small">沒進的球由隊友撿回，約 2 秒後回到手上（推測值）。</p>
+        </div>
+      </div>
+      <!-- 機器人 -->
+      <div class="sec" id="s-robot">
+        <h3 id="robotTitle">機器人設定</h3>
+        <div id="robS">
+        <div class="row"><label>車長（收起）</label><input type="range" id="rL" min="15" max="34" step="1"><span class="val" id="vL"></span></div>
+        <div class="row"><label>掃片展開伸出</label><input type="range" id="rSO" min="0" max="10" step="0.5"><span class="val" id="vSO"></span></div>
+        <div class="row"><label>車寬</label><input type="range" id="rW" min="15" max="34" step="1"><span class="val" id="vW"></span></div>
+        <div class="row"><label>收球機構</label><select id="mech"><option value="brush">主動掃片（多用 1 顆馬達）</option><option value="scoop">被動鏟斗（不用額外馬達）</option><option value="comb">梳齒籠車（往前碰球進籠，梳齒門出球）</option></select></div>
+        <div class="row"><label>掃片寬度</label><input type="range" id="rSW" min="10" max="34" step="1"><span class="val" id="vSW"></span></div>
+        <div class="row"><label>滾刷軸高</label><input type="range" id="rBH" min="5" max="13" step="0.5"><span class="val" id="vBH"></span></div>
+        <div class="row"><label>出球口高度</label><input type="range" id="rEx" min="2" max="10" step="0.5"><span class="val" id="vEx"></span></div>
+        <div class="row"><label>滾刷齒輪盒</label><select id="bGear"><option value="S1">S1 高速（講義建議）</option><option value="S2">S2 中速（講義建議）</option><option value="S3">S3 低速</option></select></div>
+        <div class="row"><label>後門齒輪盒</label><select id="dGear"><option value="S2">S2 中速</option><option value="S3">S3 低速</option><option value="S4">S4 超低速（講義建議）</option></select></div>
+        <div class="row"><label>配重</label><input type="range" id="rWt" min="0" max="400" step="10"><span class="val" id="vWt"></span></div>
+        <div class="note">預設照製作簡報：側板 17.5×15 cm、滾刷架往前伸 7.5 cm、滾刷軸高 10 cm、刷片用 15 cm 大冰棒棍（半徑 7.5 cm）、驅動輪 Ø10 cm（2024 設計圖）；球徑 乒乓球 4 cm（2026 規則）、大球 7 cm（余宗翰講義）。軸下空隙 9 cm、刷片尖離地 2.5 cm。軸心粗細簡報沒寫，用 1 cm 估。</div>
+        <div class="note">齒輪盒用新齒輪盒 S1～S4 的相對值估計（驅動 S2／S3、滾刷 S1／S2、後門 S4 是講義建議），不是實測數據；量到實際轉速後可以再校正。</div>
+        </div>
+        <div id="rob3" style="display:none">
+        <div class="row"><label>車型</label><select id="tType"><option value="bucket">活塞砲管（製作書款，仰角 50°）</option><option value="arm">投射臂＋彈匣（一次一顆）</option><option value="tower">直立投石器（影片／STL 款）</option></select></div>
+        <div class="row"><label>投射角度</label><input type="range" id="tAng" min="25" max="70" step="1"><span class="val" id="vtAng"></span></div>
+        <div class="row"><label>橡皮筋力道（出球速度）</label><input type="range" id="tPow" min="2" max="4.5" step="0.02"><span class="val" id="vtPow"></span></div>
+        <div class="row"><label id="capLab">彈匣容量</label><input type="range" id="tCap" min="1" max="8" step="1"><span class="val" id="vtCap"></span></div>
+        <div class="row"><label>機構誤差</label><select id="tErr"><option value="0">無（理想）</option><option value="1">小</option><option value="2">大</option></select></div>
+        <div class="row"><label>配重</label><input type="range" id="tWt" min="0" max="400" step="10"><span class="val" id="vtWt"></span></div>
+        <p class="small">換車型時，角度和力道會改成該車型的建議值（籃框預設尺寸時打到第 3、4 格）。</p>
+        <div class="note">活塞砲管尺寸照研發站〈三分高手製作書〉；直立投石器的轉軸、止擋位置是從比賽影片和 STL 推測的，待確認。</div>
+        </div>
+        <h4>遙控器與驅動（兩個項目共用）</h4>
+        <button class="btn amber" id="bGearbox">🔧 齒輪盒組裝順序與上油（3D）</button>
+        <p class="small">照〈新齒輪盒組裝說明書 v1.1〉一步一步看 S1～S4 怎麼組、哪裡要上油，還有排順序、找上油點的練習。會先開啟目前選的驅動輪檔位。</p>
+        <div class="row"><label>驅動輪齒輪盒</label><select id="gear"><option value="S1">S1 高速｜扭力最小</option><option value="S2">S2 中速（講義建議）</option><option value="S3">S3 低速｜較大扭力（講義建議）</option><option value="S4">S4 超低速｜扭力最大</option></select></div>
+        <div class="row"><label>齒輪盒誤差（右輪比左輪快）</label><input type="range" id="rGE" min="-10" max="10" step="1"><span class="val" id="vGE"></span></div>
+        <div class="row"><label>微調模式（F）</label><select id="fine"><option value="normal">正常</option><option value="jog">點動（按一下只轉 0.12 秒）</option><option value="slow">慢速（轉 0.08 秒、停 0.08 秒）</option></select></div>
+        <div class="row"><label>操作方式</label><select id="ctl"><option value="tank">戰車式：左蘑菇頭管左輪、右蘑菇頭管右輪</option><option value="arcade">雙搖桿：左油門、右轉向</option></select></div>
+        <div class="row"><label>搖桿輸出</label><select id="dig"><option value="1">推了就全速（跟比賽藍牙晶片一樣）</option><option value="0">比例（推多少走多快）</option></select></div>
+        <label class="row"><input type="checkbox" id="cFault"> 實測時隨機出現馬達故障（練習申請維修）</label>
+        <h4>檢錄</h4>
+        <div id="inspect"></div>
+        <div class="note">實機遙控器（ZhengXueTech/powertech）只有「轉／停」：兩邊齒輪盒不會完全一樣快，所以兩輪同時按也會慢慢偏；遙控器的點動、慢速就是用來修正方向的。</div>
+      </div>
+      <!-- 實測 -->
+      <div class="sec" id="s-run">
+        <h3>模擬實測</h3>
+        <p class="small" id="runInfo">按下開始，機器人回到出發區，先有 20 秒測試（車子不會移動，可測掃片和後擋板），最後 3 秒預備，鳴哨開賽。預備時碰到搖桿算偷跑：第一次警告，第二次該場 0 分。最多 120 秒；球全部進集球區後，要按 T／「拿起」把機器人拿起來才登記秒數。</p>
+        <label class="row" id="rowDrawRun"><input type="checkbox" id="cDrawRun"> 開賽前自動抽籤擺球</label>
+        <label class="row"><input type="checkbox" id="cTest" checked> 賽前 20 秒測試（照規則，可按 Enter／START 跳過）</label>
+        <button class="btn big" id="bStart">▶ 開始實測</button>
+        <button class="btn" id="bFree">回到自由練習（重擺場地）</button>
+        <h4>我的最佳紀錄（本機）</h4>
+        <div id="best" class="small">尚無紀錄</div>
+        <div class="note" id="runNote">場地依規則圖換算，木柱、圍牆尺寸與齒輪檔位為推測；僅供練習，以大會公告與現場為準。</div>
+      </div>
+      <div class="credit">開發：新北市立中正國民中學 何政學教師｜推廣：新北市立中正國中自造教育及科技中心<br>授權：CC BY-NC-SA 4.0（作者自主開發，歡迎各校非商業使用）</div>
+    </div>
+  </div>
+</div>
+
+<!-- 開場 -->
+<div class="modal on" id="mIntro"><div class="mbox">
+  <h2 class="orb">PowerTech 遙控組模擬器 v2.8</h2>
+  <p>國中遙控組兩個項目的練習模擬器，面板最上面可以隨時切換：</p>
+  <ul>
+    <li><b>清道達人</b>：120 秒內把 8 顆乒乓球收上車，倒過擋板送進集球區。</li>
+    <li><b>三分高手</b>：在半橢圓投射區裡瞄準、發射，讓 6 格籃框都進球。</li>
+  </ul>
+  <p class="small">兩個項目都有：規則導讀（規則卡＋自動示範＋小測驗）、場地與機器人設定、20 秒測試、偷跑、維修、成績表。按鍵和實機遙控器一致。</p>
+  <div class="note">清道達人依〈2026 iSTEAM--PowerTech 全能賽競賽規則〉115.11.27 版，三分高手依〈2026PT 單項賽競賽規則〉p.31–33。場地位置照規則圖換算，可能差幾公分；木柱與圍牆尺寸、籃框深度與前板高度、齒輪檔位、投石器機構為推測值（多數可在面板修改）。僅供練習，一切以大會公告與比賽現場為準。</div>
+  <button class="btn big" id="bGo">🧹 清道達人</button>
+  <button class="btn big amber" id="bGo3">🏀 三分高手</button>
+  <div class="credit">開發：新北市立中正國民中學 何政學教師｜推廣：新北市立中正國中自造教育及科技中心<br>授權：CC BY-NC-SA 4.0（作者自主開發，歡迎各校非商業使用）</div>
+</div></div>
+<!-- 操作說明 -->
+<div class="modal" id="mHelp"><div class="mbox">
+  <h2>操作說明</h2>
+  <table class="t">
+    <tr><th>動作</th><th>鍵盤</th><th>手機</th><th>搖桿</th></tr>
+    <tr><td>左輪 正轉／反轉（M4）</td><td>W / S</td><td>左搖桿上下</td><td>左蘑菇頭上下（A/B 鍵＝實機）</td></tr>
+    <tr><td>右輪 正轉／反轉（M1）</td><td>↑ / ↓ 或 I / K</td><td>右搖桿上下</td><td>右蘑菇頭上下</td></tr>
+    <tr><td>清道：滾刷 收球／吐球（M2，按住）</td><td>Q 或空白鍵／E</td><td>按住「收球」／「吐球」</td><td>LB／RB</td></tr>
+    <tr><td>清道：滾刷常開（開關）</td><td>R</td><td>「常開」</td><td>A</td></tr>
+    <tr><td>清道：後門 ＋開／－關（M3，按住才動，放開停在原位）</td><td>Z / C</td><td>按住「後門＋」／「後門－」</td><td>LT / RT</td></tr>
+    <tr><td>三分：發射馬達（M2，按住上弦，轉滿一圈自動出手）</td><td>Q 或空白鍵（E 反轉退弦）</td><td>按住「發射」（「反轉」）</td><td>LB（RB 反轉）</td></tr>
+    <tr><td>三分：補球（補球時不能操作）</td><td>R</td><td>「補球」</td><td>A</td></tr>
+    <tr><td>微調：正常→點動→慢速</td><td>F（按住 Shift＝暫時慢速）</td><td>「微調」</td><td>BACK</td></tr>
+    <tr><td>申請維修／收完時拿起機器人</td><td>T</td><td>「維修」／「拿起」</td><td>X</td></tr>
+    <tr><td>換視角</td><td>V</td><td>右上按鈕</td><td>Y</td></tr>
+    <tr><td>雙搖桿式（面板可切換）</td><td>—</td><td>左搖桿前後、右搖桿左右</td><td>左搖桿前後、右搖桿左右</td></tr>
+    <tr><td>開始實測</td><td>Enter</td><td>面板按鈕</td><td>START</td></tr>
+  </table>
+  <h4 id="flowTitle">清道達人流程</h4>
+  <ol id="flowS">
+    <li>從出發區開出去，前方滾刷（預設常開）把球收上車。</li>
+    <li>開到集球區前，<b>車尾對著擋板</b>倒車靠上去。</li>
+    <li>按住 Z 把後門打開（放開會停在原位）。後門開著、滾刷往內轉，球才會被推出出球口、越過擋板落進集球區；滾刷停下來球就留在車上。出球口要比擋板高，不然球會撞擋板彈回場內。倒完按住 C 關門。</li>
+    <li>8 顆都進集球區後，按 T／「拿起」把機器人拿起來，才會登記秒數。</li>
+  </ol>
+  <ol id="flow3" style="display:none">
+    <li>鳴哨後按 R／「補球」把球放進彈匣（補球時車子不能動，測試和預備時還不能放球）。</li>
+    <li>用左右輪原地轉向對準籃框，可以按 F 開點動微調。</li>
+    <li>按住 Q／「發射」讓發射馬達上弦，轉滿一圈就自動出手。看預測軌跡調「機器人」頁的角度和力道。</li>
+    <li>6 格每格都進 1 球就停錶。沒進的球隊友會撿回，約 2 秒後回到手上。</li>
+  </ol>
+  <p class="small">畫面：拖曳旋轉、滾輪或雙指縮放、雙擊或「重設視角」回到原角度。</p>
+  <button class="btn big" id="bHelpOk">知道了</button>
+</div></div>
+<!-- [FIX 17] 齒輪盒組裝與上油（學生提出：想知道安裝順序與上油位置） -->
+<div class="modal" id="mGear"><div class="mbox" style="max-width:1200px;height:92vh;padding:10px;display:flex;flex-direction:column">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="color:var(--cyan)">新齒輪盒 組裝順序與上油</b><button class="btn" id="bGearClose">✕ 關閉</button></div>
+  <div id="gearHost" style="flex:1;min-height:0"></div>
+</div></div>
+<!-- 成績 -->
+<div class="modal" id="mResult"><div class="mbox">
+  <h2>成績表</h2>
+  <div id="resBody"></div>
+  <button class="btn big" id="bResOk">關閉</button>
+  <button class="btn" id="bResAgain">再來一場</button>
+</div></div>
+
+<script>
+'use strict';
+/* =========================================================
+   PowerTech 遙控組模擬器 v2.8（清道達人 v1.9 ＋ 三分高手 v0.13 合併）
+   清道達人單位：公尺。場地中心為原點，x 向右（往集球區），z 向下（畫面南方）。
+   機器人朝向 th：前方向量 f=(sin th, cos th)，local +x 為機器人左側。
+   ========================================================= */
+const VERSION='v2.8';
+const F=0.70;                    /* 場地半邊長 140/2 cm */
+let WALL_R=0.0125;               /* 圍牆圓木棒半徑（推測，可在場地頁修改） */
+let ROD_GAP=0.035;               /* [FIX 4] 圍牆木棒空隙：比乒乓球小一點，球擠不出去但會陷進縫裡 */
+let POST_R=0.0125;               /* [FIX 11] 場中木柱與圍牆是同一種木棒：直徑、高度、顏色都跟圍牆一樣 */
+const POST_H=0.12;               /* 場中木柱高度（推測） */
+const ROD_H=0.09;                /* 圍牆木棒高度（推測） */
+const START={x0:-1.05,x1:-0.70,z0:-0.175,z1:0.175};
+const ZONE={x0:0.70,x1:0.95,z0:-0.125,z1:0.125};
+const POSTS=[[-0.35,-0.35],[0,-0.35],[0.35,-0.35],[-0.175,0],[0.175,0],[-0.35,0.35],[0,0.35],[0.35,0.35]];
+const G=9.81;
+const MAXB=24;
+
+const PRESETS={
+  y2026:{name:'2026 全能賽（8 顆，收完計秒）',mode:'time',baf:4,ds:4.0,db:7.0,pts:[1,4],
+    info:'依 115.11.27 規則：8 顆乒乓球，4 顆在角落、4 顆在場中木柱之間；收完 8 顆停錶。',
+    balls:[[-0.64,-0.64,0],[0.64,-0.64,0],[-0.64,0.64,0],[0.64,0.64,0],[-0.175,-0.35,0],[0.175,-0.35,0],[-0.175,0.35,0],[0.175,0.35,0]]},
+  legacy:{name:'舊制（15 顆：11 小、4 大，算分）',mode:'points',baf:4,ds:4.0,db:7.0,pts:[1,4],
+    info:'2020–2023 簡章：120 秒內把 15 顆球掃進集球區（11 顆小球、4 顆大球），小球 1 分、大球 4 分，總分 27。球的位置與大球尺寸為示意，請依當年公告調整。',
+    balls:[[-0.64,-0.64,1],[0.64,-0.64,1],[-0.64,0.64,1],[0.64,0.64,1],
+      [-0.175,-0.35,0],[0.175,-0.35,0],[-0.175,0.35,0],[0.175,0.35,0],[0,-0.6,0],[0,0.6,0],[-0.5,-0.18,0],[-0.5,0.18,0],[0.5,-0.18,0],[0.5,0.18,0],[0,0.15,0]]}
+};
+
+/* ---------- 狀態 ---------- */
+const S={
+  preset:'y2026', mode:'time', baf:0.04, ds:0.04, db:0.07, pts:[1,4],
+  layout:[],                 /* 目前場地設計 [x,z,big] */
+  robot:{L:0.25,so:0.045,W:0.20,mech:'brush',sw:0.17,ex:0.06,bh:0.10,gear:'S2',bGear:'S1',dGear:'S4',wt:100,ctl:'tank',digital:true,fault:false,ge:4,fine:'normal'},   /* [FIX 15] 預設照〈清道達人製作書〉：側板 17.5 cm＋滾刷罩，全長約 27 cm；內寬 15、輪距 17.2 → 車寬約 20 cm；滾刷 17 cm */
+  geo:{rodD:2.5,gap:3.5,postD:2.5},
+  phase:'free',             /* free | countdown | run | end */
+  t:0, cd:0, falseStarts:0, dq:false, doneTime:null,
+  stats:{postHits:0,bounce:0,repairs:0,repairDenied:0,spill:0},
+  brushOn:true, tIn:false, tOut:false, tDoorA:false, tDoorB:false, slow:false,
+  fault:null, faultAt:0, repairT:0,
+  camMode:'orbit', editing:false, sel:-1, demo:null, sound:false
+};
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- Three.js ---------- */
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.shadowMap.enabled=true;
+stage.insertBefore(renderer.domElement,stage.firstChild);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x070b14);
+const camera=new THREE.PerspectiveCamera(45,1,0.01,50);
+scene.add(new THREE.HemisphereLight(0xdfefff,0x1a2233,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.75);
+sun.position.set(-1.2,3,1.6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+const sc=sun.shadow.camera;sc.left=-1.6;sc.right=1.6;sc.top=1.6;sc.bottom=-1.6;
+scene.add(sun);
+
+/* 地面 */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.MeshStandardMaterial({color:0x111a28,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-0.021;ground.receiveShadow=true;scene.add(ground);
+/* 場地底板（厚 2 cm） */
+function board(x0,x1,z0,z1,color){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,0.02,z1-z0),new THREE.MeshStandardMaterial({color,roughness:.9}));
+  m.position.set((x0+x1)/2,-0.01,(z0+z1)/2);m.receiveShadow=true;scene.add(m);return m;
+}
+board(-F,F,-F,F,0xe9ecef);
+board(START.x0,START.x1,START.z0,START.z1,0xc9d6ea);
+board(ZONE.x0,ZONE.x1,ZONE.z0,ZONE.z1,0xc9ced6);
+/* 35 cm 格線 */
+{
+  const pts=[];
+  for(const v of [-0.35,0,0.35]){pts.push(v,0.001,-F,v,0.001,F,-F,0.001,v,F,0.001,v);}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  scene.add(new THREE.LineSegments(g,new THREE.LineDashedMaterial({color:0x6b8ccf,dashSize:0.02,gapSize:0.015})).computeLineDistances());
+}
+/* 圍牆圓木棒（InstancedMesh） */
+const WALL_SEG=[
+  [-F,-F,F,-F],[-F,F,F,F],
+  [-F,-F,-F,START.z0],[-F,START.z1,-F,F],
+  [F,-F,F,ZONE.z0],[F,ZONE.z1,F,F],
+  [START.x0,START.z0,START.x1,START.z0],[START.x0,START.z1,START.x1,START.z1],[START.x0,START.z0,START.x0,START.z1],
+  [ZONE.x0,ZONE.z0,ZONE.x1,ZONE.z0],[ZONE.x0,ZONE.z1,ZONE.x1,ZONE.z1],[ZONE.x1,ZONE.z0,ZONE.x1,ZONE.z1]
+];
+/* [FIX 4] 圍牆改成一根一根的圓木棒（碰撞也逐根計算），間距＝直徑＋空隙 */
+const RODS=[];
+const rodIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,12),new THREE.MeshStandardMaterial({color:0xf5f1e6,roughness:.7}),700);
+rodIM.castShadow=true;scene.add(rodIM);
+function buildRods(){
+  RODS.length=0;const sp=2*WALL_R+ROD_GAP;
+  for(const sg of WALL_SEG){
+    const len=Math.hypot(sg[2]-sg[0],sg[3]-sg[1]);const n=Math.max(1,Math.ceil(len/sp-1e-6));
+    for(let i=0;i<=n;i++){const x=sg[0]+(sg[2]-sg[0])*i/n,z=sg[1]+(sg[3]-sg[1])*i/n;
+      if(!RODS.some(q=>Math.hypot(q[0]-x,q[1]-z)<0.004))RODS.push([x,z]);}
+  }
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3(WALL_R,ROD_H,WALL_R);
+  RODS.forEach((p,i)=>{if(i>=700)return;v.set(p[0],ROD_H/2,p[1]);m4.compose(v,q,sc);rodIM.setMatrixAt(i,m4);});
+  rodIM.count=Math.min(RODS.length,700);rodIM.instanceMatrix.needsUpdate=true;
+}
+/* 場中木柱 */
+const postMat=new THREE.MeshStandardMaterial({color:0xf5f1e6,roughness:.7,emissive:0x000000});
+const postMeshes=POSTS.map(p=>{
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(1,1,ROD_H,14),postMat);
+  m.position.set(p[0],ROD_H/2,p[1]);m.castShadow=true;scene.add(m);return m;
+});
+function buildPosts(){postMeshes.forEach(m=>m.scale.set(POST_R,1,POST_R));}
+function sinkDepth(r){const a=r+WALL_R,b=WALL_R+ROD_GAP/2;return a>b?Math.sqrt(a*a-b*b):null;}
+/* 擋板（高度可調：用 scale） */
+const baffle=new THREE.Mesh(new THREE.BoxGeometry(0.012,1,ZONE.z1-ZONE.z0),new THREE.MeshStandardMaterial({color:0x2b6cb0,roughness:.6,emissive:0x000000}));
+baffle.castShadow=true;scene.add(baffle);
+function setBaffle(h){S.baf=h;baffle.scale.y=h;baffle.position.set(ZONE.x0,h/2,0);}
+/* 紅外線計數機構（裝飾） */
+{const m=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.10,0.10),new THREE.MeshStandardMaterial({color:0x3d4b5f}));m.position.set(1.0,0.05,0.2);scene.add(m);}
+
+/* 亮區（規則導讀用） */
+function glowPlane(x0,x1,z0,z1,color){
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.35,depthWrite:false}));
+  m.rotation.x=-Math.PI/2;m.position.set((x0+x1)/2,0.003,(z0+z1)/2);m.visible=false;scene.add(m);return m;
+}
+const HL={
+  start:glowPlane(START.x0,START.x1,START.z0,START.z1,0x22d3ee),
+  zone:glowPlane(ZONE.x0,ZONE.x1,ZONE.z0,ZONE.z1,0x4ade80),
+  field:glowPlane(-F,F,-F,F,0x22d3ee)
+};
+const sizeBox=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.30,0.12,0.30)),new THREE.LineBasicMaterial({color:0xfbbf24}));
+sizeBox.visible=false;scene.add(sizeBox);
+function clearHL(){for(const k in HL3)HL3[k].visible=false;sizeBox3.visible=false;for(const k in HL)HL[k].visible=false;postMat.emissive.setHex(0);baffle.material.emissive.setHex(0);sizeBox.visible=false;}
+
+/* ---------- 球（物件池：開場一次建好） ---------- */
+const ballGeo=new THREE.SphereGeometry(1,20,14);
+const balls=[];
+for(let i=0;i<MAXB;i++){
+  const mat=new THREE.MeshStandardMaterial({color:0xff8a1f,roughness:.45,emissive:0x000000});
+  const mesh=new THREE.Mesh(ballGeo,mat);mesh.castShadow=true;mesh.visible=false;scene.add(mesh);
+  balls.push({mesh,alive:false,x:0,y:0,z:0,vx:0,vy:0,vz:0,r:0.02,big:0,st:'field',ej:0,inZone:false,id:i,bounced:false});
+}
+function ballR(big){return (big?S.db:S.ds)/2;}
+function placeBalls(list){
+  balls.forEach(b=>{b.alive=false;b.mesh.visible=false;});
+  list.forEach((p,i)=>{
+    if(i>=MAXB)return;const b=balls[i];
+    b.alive=true;b.lift=0;b.over=false;b.big=p[2]?1:0;b.r=ballR(b.big);b.x=p[0];b.z=p[1];b.y=b.r;b.vx=b.vy=b.vz=0;b.st='field';b.ej=0;b.inZone=false;b.bounced=false;b.reg='F';
+    b.mesh.visible=true;b.mesh.scale.setScalar(b.r);b.mesh.material.color.setHex(b.big?0xfacc15:0xff8a1f);
+  });
+}
+function aliveBalls(){return balls.filter(b=>b.alive);}
+
+/* ---------- 機器人（建一次，改設定時只調 scale/位置） ---------- */
+const R={x:-0.875,z:0,th:Math.PI/2,vL:0,vR:0,v:0,w:0,held:[],capT:0,dumpT:0,brushAng:0,gateAng:0,gateT:0,combKick:0};
+const rg=new THREE.Group();scene.add(rg);
+const mBody=new THREE.MeshStandardMaterial({color:0xc8a26a,roughness:.8});
+const mDark=new THREE.MeshStandardMaterial({color:0x1f2937,roughness:.6});
+const mAcc=new THREE.MeshStandardMaterial({color:0x22d3ee,roughness:.4,transparent:true,opacity:.55});
+const box=()=>new THREE.BoxGeometry(1,1,1);
+const rChassis=new THREE.Mesh(box(),mBody);rChassis.castShadow=true;rg.add(rChassis);
+const rHopFloor=new THREE.Mesh(box(),mAcc);rg.add(rHopFloor);
+const rHopL=new THREE.Mesh(box(),mAcc),rHopR=new THREE.Mesh(box(),mAcc);rg.add(rHopL,rHopR);
+const rArmL=new THREE.Mesh(box(),mBody),rArmR=new THREE.Mesh(box(),mBody);rg.add(rArmL,rArmR);
+const rBrush=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,10),new THREE.MeshStandardMaterial({color:0x22c55e,roughness:.6}));rBrush.rotation.z=Math.PI/2;
+const brushPivot=new THREE.Group();brushPivot.add(rBrush);rg.add(brushPivot);
+/* [FIX 14] 滾刷加上黃、深藍刷毛條，轉動時看得出來 */
+[0,1,2,3].forEach(k=>{const t=new THREE.Mesh(box(),new THREE.MeshStandardMaterial({color:k===0?0xfacc15:(k%2?0x1e3a8a:0x22d3ee),roughness:.7}));const a=k*Math.PI/2;t.scale.set(0.5,1.02,0.5);t.position.set(Math.cos(a)*0.85,0,Math.sin(a)*0.85);t.rotation.y=-a;rBrush.add(t);});
+/* [FIX 16] 滾刷照 2024 設計圖改成「冰棒棍水車式」：軸架高、刷片長，球從軸下方進去，被刷片沿弧形導板推上料斗。
+   v2.5 以前滾刷軸心半徑 2.2 cm、軸高 2.8 cm，軸下只剩 0.6 cm，4 cm、6 cm 的球實際上過不去。 */
+/* [FIX 17] 改照製作簡報：滾刷軸高 10 cm（2024 設計圖 Page_07 標 10cm、余宗翰講義 p.18 實量 10cm），
+   滾刷架往前伸 7.5 cm（Page_07），刷片＝大冰棒棍 15 cm 以軸為中心 → 半徑 7.5 cm（工作圖03）。軸心半徑 1 cm 是推估。 */
+const BR_CORE=0.01,BR_RP=0.075;
+function brushGeo(){const bh=S.robot.bh||0.10;const zA=LT()/2-BR_RP;return {bh,zA,Rp:BR_RP,Rg:BR_RP+0.007,core:BR_CORE,under:bh-BR_CORE,tip:bh-BR_RP};}
+const mStick=new THREE.MeshStandardMaterial({color:0xe9c98f,roughness:.8});
+const brushPaddles=[];
+for(let a=0;a<4;a++){for(let k=0;k<4;k++){const m=new THREE.Mesh(box(),mStick);brushPivot.add(m);brushPaddles.push({m,a,k,bar:false});}
+  const bar=new THREE.Mesh(box(),mStick);brushPivot.add(bar);brushPaddles.push({m:bar,a,k:0,bar:true});}
+const guideSegs=[];for(let i=0;i<10;i++){const m=new THREE.Mesh(box(),mAcc);rg.add(m);guideSegs.push(m);}   /* 弧形導板（透明片） */
+function brushArc(g,ex){const R0=g.Rg+0.002;let c=(g.bh-ex)/R0;c=Math.max(-0.17,Math.min(1,c));return {R0,f0:-0.3,f1:Math.acos(c)};}
+/* [FIX 14] 梳齒籠車：前方一排竹籤（轉軸在上緣，往外上掀＝開） */
+const combPivot=new THREE.Group();rg.add(combPivot);const combSticks=[];
+for(let k=0;k<15;k++){const m=new THREE.Mesh(box(),new THREE.MeshStandardMaterial({color:0xb45309,roughness:.7}));m.scale.set(0.005,0.11,0.005);m.position.y=-0.055;combPivot.add(m);combSticks.push(m);}
+const combBar=new THREE.Mesh(box(),mBody);combPivot.add(combBar);
+const gatePivot=new THREE.Group();const rGate=new THREE.Mesh(box(),new THREE.MeshStandardMaterial({color:0xef4444,roughness:.6}));gatePivot.add(rGate);rg.add(gatePivot);
+const wheelGeo=new THREE.CylinderGeometry(0.05,0.05,0.012,24);   /* [FIX 15] 驅動輪 Ø10 cm 在車尾 */
+const rWL=new THREE.Mesh(wheelGeo,mDark),rWR=new THREE.Mesh(wheelGeo,mDark);rWL.rotation.z=rWR.rotation.z=Math.PI/2;rg.add(rWL,rWR);
+const rArrow=new THREE.Mesh(new THREE.ConeGeometry(0.025,0.06,3),new THREE.MeshStandardMaterial({color:0x22d3ee}));rArrow.rotation.x=Math.PI/2;rg.add(rArrow);
+/* [FIX 5] 檢錄量「收起」尺寸（掃片、後擋板可收起），跑場用「展開」長度＝收起長度＋掃片伸出 */
+function LT(){return S.robot.L+(S.robot.so||0);}
+function buildRobot(){
+  const {W,sw,ex}=S.robot;const L=LT();
+  const swc=Math.min(sw,W);
+  rChassis.scale.set(W-0.02,0.02,L*0.5);rChassis.position.set(0,0.028,-L*0.18);   /* [FIX 16] 底盤只在料斗下方，前面留給滾刷和導板 */
+  rHopFloor.scale.set(W-0.04,0.004,L*0.5);rHopFloor.position.set(0,ex,-L*0.18);
+  rHopL.scale.set(0.004,0.05,L*0.5);rHopL.position.set((W-0.04)/2,ex+0.025,-L*0.18);
+  rHopR.scale.set(0.004,0.05,L*0.5);rHopR.position.set(-(W-0.04)/2,ex+0.025,-L*0.18);
+  rArmL.scale.set(0.006,0.04,L*0.3);rArmL.position.set(swc/2,0.025,L/2-L*0.15);
+  rArmR.scale.set(0.006,0.04,L*0.3);rArmR.position.set(-swc/2,0.025,L/2-L*0.15);
+  const bg=brushGeo(),isBr=S.robot.mech==='brush';
+  brushPivot.position.set(0,bg.bh,bg.zA);rBrush.scale.set(bg.core,swc-0.01,bg.core);
+  rBrush.visible=isBr;
+  brushPaddles.forEach(p=>{const th=p.a*Math.PI/2;p.m.visible=isBr;p.m.rotation.set(th,0,0);
+    if(p.bar){const rr=bg.Rp-0.012;p.m.scale.set(swc-0.012,0.006,0.003);p.m.position.set(0,Math.cos(th)*rr,Math.sin(th)*rr);}
+    else{const rm=(bg.core+bg.Rp)/2;p.m.scale.set(0.018,bg.Rp-bg.core,0.002);p.m.position.set(-(swc-0.03)/2+p.k*(swc-0.03)/3,Math.cos(th)*rm,Math.sin(th)*rm);}});
+  {const A=brushArc(bg,ex),n=guideSegs.length,seg=(A.f1-A.f0)/n*A.R0*1.08;
+   guideSegs.forEach((m,i)=>{const f=A.f0+(i+0.5)/n*(A.f1-A.f0);m.visible=isBr;m.scale.set(swc-0.008,0.003,seg);m.rotation.set(f,0,0);m.position.set(0,bg.bh-A.R0*Math.cos(f),bg.zA-A.R0*Math.sin(f));});}
+  const isComb=S.robot.mech==='comb';combPivot.visible=isComb;rArmL.visible=rArmR.visible=!isComb;
+  combPivot.position.set(0,0.12,L/2);combBar.scale.set(W-0.02,0.008,0.008);
+  const nS=Math.max(5,Math.min(15,Math.floor((W-0.03)/0.016)+1));
+  combSticks.forEach((m,k)=>{m.visible=k<nS;m.position.x=-(W-0.04)/2+k*(W-0.04)/Math.max(1,nS-1);});
+  gatePivot.position.set(0,ex,-L/2);rGate.scale.set(W-0.04,0.05,0.004);rGate.position.set(0,0.025,0);
+  rWL.position.set(W/2+0.004,0.05,-L/2+0.06);rWR.position.set(-W/2-0.004,0.05,-L/2+0.06);
+  rArrow.position.set(0,0.07,L*0.1);
+  sizeBox.position.set(-0.875,0.06,0);
+}
+function capacity(){
+  const cols=Math.max(1,Math.floor((S.robot.W-0.06)/0.045));
+  let c=cols*2;if(S.robot.mech==='scoop')c=Math.max(2,Math.floor(c/2));return Math.min(c,12);
+}
+function heldUnits(){return R.held.reduce((s,b)=>s+(b.big?2:1),0);}
+function motors(){return 2+1+(S.robot.mech==='brush'?1:0);}   /* 兩輪＋後擋板（梳齒籠車＝梳齒門）＋（滾刷） */
+function weight(){return 0.30+S.robot.W*S.robot.L*2.2+0.035*motors()+0.12+S.robot.wt/1000;}
+/* [FIX 15] 新齒輪盒四種速度（研發站〈新齒輪盒講義〉）：孔 1 比孔 2 快、後裝比先放快。數值為相對估計，請實測校正 */
+const GEAR={S1:{v:0.60,f:1.6,n:'S1'},S2:{v:0.45,f:2.2,n:'S2'},S3:{v:0.32,f:3.0,n:'S3'},S4:{v:0.20,f:4.2,n:'S4'}};
+GEAR.fast=GEAR.S1;GEAR.std=GEAR.S2;GEAR.torque=GEAR.S3;   /* 舊版存檔相容 */
+const BRUSH_G={S1:0.8,S2:1.0,S3:1.4},DOOR_G={S2:0.35,S3:0.5,S4:0.7};
+function inspect(){
+  const {L,W}=S.robot;const wt=weight();const sizeOk=L<=0.30001&&W<=0.30001;const wOk=wt<=0.9;const mOk=motors()<=4;
+  return {sizeOk,wOk,mOk,ok:sizeOk&&wOk&&mOk,wt};
+}
+
+/* =========================================================
+   [FIX 16] v2.0：三分高手併入（原〈三分高手清道達人模擬器 v0.13〉的三分部分）
+   三分場地座標：x 左右（-0.42～0.42，+x 在選手左手邊），z 由投射區(0) 往籃框(1.18)，單位公尺。
+   機器人朝向 th 與清道相同：前方＝(sin th, cos th)。
+   兩個項目共用：遙控器按鍵、微調、齒輪盒誤差、20 秒測試、偷跑、維修、成績表。
+   ========================================================= */
+let EV='sweep';
+const sweepRoot=new THREE.Group();
+scene.children.slice().forEach(o=>{if(o!==ground&&!o.isLight)sweepRoot.add(o);});   /* 清道場地、球、機器人全部收進一個群組，切換項目時整組隱藏 */
+scene.add(sweepRoot);
+const tpRoot=new THREE.Group();tpRoot.visible=false;scene.add(tpRoot);
+const T3={W:0.84,L:1.18,inner:0.408,slotZ0:1.08,slotZ1:1.18,slotH:0.10,slotW:0.136,ellA:0.33,ellB:0.30,backH:0.30};
+const B3R=0.02;
+/* 籃框尺寸每年不同：前板高、深度、背板高可調（預設 10／10／30 cm 為推測），存在這台電腦 */
+const BASKET_DEF={front:10,depth:10,back:30};
+function loadBasket(){return Object.assign({},BASKET_DEF,ls.get('pt3_basket',{}));}
+function applyBasket(b){T3.slotH=b.front/100;T3.slotZ0=T3.slotZ1-b.depth/100;T3.backH=b.back/100;}
+applyBasket(loadBasket());
+S.three=Object.assign({type:'bucket',ang:50,pow:3.14,cap:4,line:'block',err:1,traj:true,drag:true,gear:'S3',wt:100},ls.get('pt3_set',{}));
+function save3(){ls.set('pt3_set',S.three);}
+const POW_HINT={bucket:3.14,arm:3.22,tower:3.22},ANG_HINT={bucket:50,arm:48,tower:48};
+const TYPE3_NAME={bucket:'活塞砲管',arm:'投射臂＋彈匣',tower:'直立投石器'};
+const SIZE3={bucket:[20.6,21,520],arm:[20.6,21,480],tower:[18.4,19,560]};   /* 寬、長（cm）、未加配重的估計重量（g） */
+const TP_START={x:0,z:0.11,th:0};
+const TPR={x:0,z:0.11,th:0,v:0,w:0,vL:0,vR:0,hw:0.1,hl:0.105,bodyH:0.06,wind:0,reload:0,lock:0,armT:0,arm:null,hammer:null,cam:null,type:'bucket'};
+let tpStats={shots:0,balls:0,refills:0,dupShots:0,slotHits:[0,0,0,0,0,0],overLine:0};
+const tpField=new THREE.Group();tpRoot.add(tpField);
+let tpBoxes=[],slotLights=[],HL3={};
+function lmat(c,o){return new THREE.MeshLambertMaterial(Object.assign({color:c},o||{}));}
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;}
+function textSprite(txt,color){
+  const t=canvasTex(256,64,g=>{g.font='bold 34px "Noto Sans TC",sans-serif';g.fillStyle=color||'#e0f7ff';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,128,32);});
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false}));s.scale.set(0.24,0.06,1);tpField.add(s);return s;
+}
+function clearGroup(g){while(g.children.length){const c=g.children.pop();c.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m.map)m.map.dispose();m.dispose();});});}}
+function addBox3(x0,x1,y0,y1,z0,z1,color,opts){
+  opts=opts||{};
+  if(!opts.noPhys)tpBoxes.push({x0,x1,y0,y1,z0,z1,e:opts.e==null?0.35:opts.e});
+  const m=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),lmat(color));
+  m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);m.castShadow=true;m.receiveShadow=true;tpField.add(m);return m;
+}
+/* 三分場地：只在切換項目、改籃框時重建（不在迴圈內） */
+function buildThree(){
+  clearGroup(tpField);tpBoxes=[];slotLights=[];
+  const tex=canvasTex(840,1180,g=>{
+    g.fillStyle='#1f7a45';g.fillRect(0,0,840,1180);
+    g.strokeStyle='#f3efe2';g.lineWidth=6;
+    g.fillStyle='#c9303a';g.beginPath();g.ellipse(420,0,330,300,0,0,Math.PI);g.fill();g.stroke();   /* 投射區：半橢圓 寬 66 深 30 */
+    g.beginPath();g.moveTo(0,300);g.lineTo(840,300);g.stroke();
+    g.beginPath();g.ellipse(420,1080,300,300,0,Math.PI,2*Math.PI);g.stroke();
+    g.strokeRect(300,860,240,220);g.beginPath();g.arc(420,860,120,Math.PI,2*Math.PI);g.stroke();
+    g.font='bold 44px sans-serif';g.fillStyle='rgba(255,255,255,.85)';g.textAlign='center';g.save();g.translate(420,150);g.rotate(Math.PI);g.fillText('投射區',0,15);g.restore();   /* 從選手這側看是正的 */
+  });
+  const side=lmat(0xb58b5a);
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(T3.W,0.023,T3.L),[side,side,new THREE.MeshLambertMaterial({map:tex}),side,side,side]);
+  floor.position.set(0,-0.0115,T3.L/2);floor.receiveShadow=true;tpField.add(floor);
+  addBox3(-0.42,-0.408,0,0.15,0,T3.L,0xd9d4c7,{e:0.3});addBox3(0.408,0.42,0,0.15,0,T3.L,0xd9d4c7,{e:0.3});   /* 側板 15 cm */
+  addBox3(-0.42,0.42,0,T3.backH,T3.slotZ1,T3.slotZ1+0.012,0xe8e4da,{e:0.25});                                /* 背板 */
+  const tgt=canvasTex(840,150,g=>{g.fillStyle='#e8e4da';g.fillRect(0,0,840,150);for(let i=0;i<6;i++){const cx=68+i*136;[[46,'#c99a1e'],[34,'#c2463d'],[20,'#1d4ed8'],[9,'#c99a1e']].forEach(r=>{g.fillStyle=r[1];g.beginPath();g.arc(cx,75,r[0],0,7);g.fill();});}});
+  const tp=new THREE.Mesh(new THREE.PlaneGeometry(0.816,0.146),new THREE.MeshLambertMaterial({map:tgt}));
+  tp.position.set(0,Math.max(T3.slotH+0.08,T3.backH-0.075),T3.slotZ1-0.001);tp.rotation.y=Math.PI;tpField.add(tp);
+  addBox3(-0.408,0.408,0,T3.slotH,T3.slotZ0-0.004,T3.slotZ0,0x1e293b,{e:0.25});                                /* 籃框前板 */
+  for(let k=1;k<6;k++){const x=-0.408+k*T3.slotW;addBox3(x-0.002,x+0.002,0,T3.slotH,T3.slotZ0,T3.slotZ1,0xf1f5f9,{e:0.25});}
+  addBox3(-0.408,0.408,0,0.004,T3.slotZ0,T3.slotZ1,0xf8fafc,{noPhys:true});                                  /* 籃框底部棉花 */
+  for(let i=0;i<6;i++){const s=textSprite('第'+(i+1)+'格','#fde68a');s.position.set(T3.inner-(i+0.5)*T3.slotW,T3.slotH+0.035,T3.slotZ0-0.02);s.scale.set(0.18,0.045,1);}
+  for(let i=0;i<6;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(0.012,12,8),new THREE.MeshBasicMaterial({color:0x334155}));m.position.set(T3.inner-(i+0.5)*T3.slotW,T3.slotH+0.012,T3.slotZ0-0.002);tpField.add(m);slotLights.push(m);}
+  const l1=textSprite('投射區','#fecaca');l1.position.set(0,0.05,-0.05);
+  /* 規則導讀亮區 */
+  const sh=new THREE.Shape();sh.moveTo(T3.ellA,0);for(let i=1;i<=40;i++){const a=i/40*Math.PI;sh.lineTo(T3.ellA*Math.cos(a),T3.ellB*Math.sin(a));}sh.lineTo(T3.ellA,0);
+  HL3.ell=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshBasicMaterial({color:0x22d3ee,transparent:true,opacity:.45,depthWrite:false,side:THREE.DoubleSide}));
+  HL3.ell.rotation.x=Math.PI/2;HL3.ell.position.y=0.003;HL3.ell.visible=false;tpField.add(HL3.ell);
+  HL3.slot=new THREE.Mesh(new THREE.BoxGeometry(0.816,T3.slotH,T3.slotZ1-T3.slotZ0),new THREE.MeshBasicMaterial({color:0x4ade80,transparent:true,opacity:.35,depthWrite:false}));
+  HL3.slot.position.set(0,T3.slotH/2,(T3.slotZ0+T3.slotZ1)/2);HL3.slot.visible=false;tpField.add(HL3.slot);
+}
+const sizeBox3=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.22,0.12,0.22)),new THREE.LineBasicMaterial({color:0xfbbf24}));
+sizeBox3.visible=false;tpRoot.add(sizeBox3);
+/* 三分用球（物件池 10 顆）與預測軌跡點 */
+const tpBallGeo=new THREE.SphereGeometry(B3R,18,12);
+const tpBalls=[];
+for(let i=0;i<10;i++){const m=new THREE.Mesh(tpBallGeo,new THREE.MeshPhongMaterial({color:0xff8a1e,shininess:40}));m.castShadow=true;m.visible=false;tpRoot.add(m);
+  tpBalls.push({mesh:m,p:new THREE.Vector3(),v:new THREE.Vector3(),state:'hidden',rest:0,slot:-1,holdIdx:0,pickT:0,bounced:false});}
+/* state：supply(在選手手上) | held(在機器人內) | free(飛行／場上) | scored(進格停住) | pick(隊友撿球中) */
+const trajDots=[];
+{const dg=new THREE.SphereGeometry(0.004,6,4),dm=new THREE.MeshBasicMaterial({color:0x67e8f9});for(let i=0;i<45;i++){const d=new THREE.Mesh(dg,dm);d.visible=false;tpRoot.add(d);trajDots.push(d);}}
+
+/* 三分機器人（只在換車型時重建） */
+const tpRobotG=new THREE.Group();tpRoot.add(tpRobotG);
+function buildRobot3(){
+  clearGroup(tpRobotG);const g=tpRobotG;
+  const box=(w,h,d,m,x,y,z,parent)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=true;(parent||g).add(b);return b;};
+  const card=lmat(0xcdb38a),clear=lmat(0xe0f2fe,{transparent:true,opacity:0.5}),blue=lmat(0x2346c8),stick=lmat(0xe9d3a0),band=lmat(0xdc2626),silver=lmat(0xb8bec7),blk=lmat(0x111827);
+  TPR.type=S.three.type;TPR.hw=0.10;TPR.hl=0.105;TPR.bodyH=0.06;
+  if(TPR.type!=='tower'){
+    /* 作品照片款底盤：底板中段兩側齒紋大輪、前角兩個滑腳、底下兩組驅動齒輪盒 */
+    box(0.17,0.005,0.21,card,0,0.046,0);
+    const toothG=new THREE.BoxGeometry(0.016,0.007,0.005);
+    [1,-1].forEach(sd=>{
+      const wg=new THREE.Group();wg.position.set(sd*0.097,0.0375,-0.005);g.add(wg);
+      const tire=new THREE.Mesh(new THREE.CylinderGeometry(0.033,0.033,0.012,24),blk);tire.rotation.z=Math.PI/2;tire.castShadow=true;wg.add(tire);
+      const face=new THREE.Mesh(new THREE.CircleGeometry(0.031,24),lmat(0xf8fafc));face.position.x=sd*0.0065;face.rotation.y=sd*Math.PI/2;wg.add(face);
+      for(let k=0;k<26;k++){const t=new THREE.Mesh(toothG,blk);const a=k/26*Math.PI*2;t.position.set(0,Math.cos(a)*0.035,Math.sin(a)*0.035);t.rotation.x=-a;wg.add(t);}
+    });
+    [1,-1].forEach(sd=>{box(0.004,0.04,0.004,silver,sd*0.06,0.024,0.09);const f=new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.01,0.004,14),blk);f.position.set(sd*0.06,0.004,0.09);g.add(f);});
+    [1,-1].forEach(sd=>{box(0.032,0.03,0.05,clear,sd*0.05,0.034,-0.03);const m=new THREE.Mesh(new THREE.CylinderGeometry(0.0105,0.0105,0.03,14),silver);m.rotation.x=Math.PI/2;m.position.set(sd*0.05,0.026,-0.07);g.add(m);
+      const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.011,0.008,14),blue);cap.rotation.x=Math.PI/2;cap.position.set(sd*0.05,0.026,-0.089);g.add(cap);});
+    box(0.065,0.016,0.06,blk,-0.015,0.057,0.055);
+  }
+  if(TPR.type==='bucket'){
+    /* 活塞砲管（研發站〈三分高手製作書_活塞砲管新版〉）：仰角 50°、行程 6 cm、槽內寬 4.3 cm。
+       砲管固定；S4 齒輪盒曲柄把活塞往後拉 → 彈匣最下面那顆掉到活塞前 → 曲柄滑脫，橡皮筋把活塞彈回推球出砲口。 */
+    const arm=new THREE.Group();arm.position.set(0,0.07,-0.075);g.add(arm);TPR.arm=arm;
+    box(0.049,0.004,0.18,card,0,0,0.09,arm);
+    [1,-1].forEach(sd=>box(0.004,0.025,0.18,card,sd*0.0235,0.0125,0.09,arm));
+    [1,-1].forEach(sd=>box(0.004,0.14,0.049,card,sd*0.0275,0.095,0.0565,arm));
+    box(0.055,0.11,0.004,card,0,0.08,0.032,arm);
+    [0.06,0.1,0.14].forEach(y=>box(0.055,0.006,0.003,stick,0,0.025+y,0.081,arm));
+    const pis=new THREE.Group();arm.add(pis);TPR.hammer=pis;
+    box(0.041,0.024,0.006,lmat(0xfbbf24),0,0.013,0,pis);box(0.01,0.003,0.06,stick,0,0.013,-0.033,pis);
+    box(0.061,0.002,0.07,lmat(0xdbeafe,{transparent:true,opacity:0.85}),0,0.0265,0.035,pis);box(0.004,0.045,0.008,stick,0.033,0.005,-0.01,pis);
+    [1,-1].forEach(sd=>box(0.002,0.002,0.12,band,sd*0.026,0.02,0.05,pis));
+    [1,-1].forEach(sd=>{box(0.004,0.03,0.08,card,sd*0.03,0.062,-0.04);box(0.004,0.11,0.004,card,sd*0.03,0.1,0.0);});
+    box(0.03,0.05,0.05,clear,0.06,0.085,-0.05);
+    const lm=new THREE.Mesh(new THREE.CylinderGeometry(0.0105,0.0105,0.03,14),silver);lm.rotation.x=Math.PI/2;lm.position.set(0.06,0.07,-0.09);g.add(lm);
+    const cam=new THREE.Group();cam.position.set(0.045,0.1,-0.04);g.add(cam);TPR.cam=cam;
+    box(0.003,0.004,0.06,silver,0,0,0.03,cam);box(0.006,0.006,0.006,silver,0,0,0.06,cam);
+  }else if(TPR.type==='tower'){
+    /* 直立投石器（STL＋比賽影片）：4 輪底盤、兩片直立側板夾長臂，臂頂托架；止擋接近直立（推測，待確認） */
+    TPR.hw=0.085;TPR.hl=0.095;TPR.bodyH=0.05;TPR.hammer=null;
+    const rim=lmat(0x2563eb);
+    box(0.13,0.005,0.18,card,0,0.045,0);
+    [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(q=>{const t=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.014,20),blk);t.rotation.z=Math.PI/2;t.position.set(q[0]*0.075,0.03,q[1]*0.06);t.castShadow=true;g.add(t);const h=new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.016,16),rim);h.rotation.z=Math.PI/2;h.position.copy(t.position);g.add(h);});
+    [1,-1].forEach(sd=>box(0.03,0.025,0.05,clear,sd*0.035,0.03,0.02));
+    box(0.06,0.016,0.05,blk,0,0.056,0.055);
+    [1,-1].forEach(sd=>box(0.004,0.17,0.09,card,sd*0.03,0.13,-0.01));
+    [[0.2,0.03],[0.09,-0.05]].forEach(q=>{const r=new THREE.Mesh(new THREE.CylinderGeometry(0.004,0.004,0.07,8),silver);r.rotation.z=Math.PI/2;r.position.set(0,q[0],q[1]);g.add(r);});
+    const arm=new THREE.Group();arm.position.set(0,0.05,-0.02);g.add(arm);TPR.arm=arm;
+    box(0.022,0.19,0.006,card,0,0.095,0,arm);
+    box(0.075,0.004,0.04,card,0,0.19,0,arm);box(0.004,0.03,0.04,card,0.037,0.205,0,arm);box(0.004,0.03,0.04,card,-0.037,0.205,0,arm);
+    box(0.075,0.02,0.004,card,0,0.2,-0.02,arm);box(0.003,0.003,0.12,band,0.014,0.06,0.05,arm);
+    box(0.03,0.045,0.05,clear,0.05,0.075,-0.05);const tm=new THREE.Mesh(new THREE.CylinderGeometry(0.0105,0.0105,0.03,14),silver);tm.rotation.x=Math.PI/2;tm.position.set(0.05,0.065,-0.09);g.add(tm);
+    const cam=new THREE.Group();cam.position.set(0.034,0.08,-0.05);g.add(cam);TPR.cam=cam;
+    box(0.004,0.012,0.04,lmat(0xdbeafe,{transparent:true,opacity:0.8}),0,0,0.015,cam);
+  }else{
+    /* 投射臂＋彈匣：後方斜置彈匣，球一顆一顆滾進臂端球杯 */
+    TPR.hammer=null;TPR.cam=null;
+    const mag=new THREE.Group();mag.position.set(0,0.12,-0.06);mag.rotation.x=-0.35;g.add(mag);
+    box(0.05,0.004,0.09,card,0,0,0,mag);box(0.004,0.05,0.09,card,0.027,0.025,0,mag);box(0.004,0.05,0.09,card,-0.027,0.025,0,mag);box(0.05,0.05,0.004,card,0,0.025,-0.045,mag);
+    box(0.006,0.11,0.006,card,0.05,0.10,0.03);box(0.006,0.11,0.006,card,-0.05,0.10,0.03);
+    box(0.03,0.045,0.045,clear,0.07,0.09,0.0);const lm=new THREE.Mesh(new THREE.CylinderGeometry(0.009,0.009,0.03,12),blue);lm.rotation.x=Math.PI/2;lm.position.set(0.07,0.06,0.03);g.add(lm);
+    const arm=new THREE.Group();arm.position.set(0,0.155,0.035);g.add(arm);TPR.arm=arm;
+    box(0.018,0.004,0.14,stick,0,0,-0.07,arm);
+    const cup=new THREE.Mesh(new THREE.CylinderGeometry(0.024,0.018,0.02,14,1,true),lmat(0xef4444,{side:THREE.DoubleSide}));cup.position.set(0,0.01,-0.13);arm.add(cup);
+    box(0.003,0.003,0.10,band,0.012,-0.012,-0.03,arm);
+  }
+  const ar=new THREE.Mesh(new THREE.ConeGeometry(0.018,0.045,3),new THREE.MeshStandardMaterial({color:0x22d3ee}));ar.rotation.x=Math.PI/2;ar.position.set(-0.07,0.075,0.07);g.add(ar);
+}
+function cap3(){const c=S.three.cap;return TPR.type==='tower'?Math.min(2,c):TPR.type==='bucket'?Math.min(4,c):c;}
+function tl3(x,z){const dx=x-TPR.x,dz2=z-TPR.z,c=Math.cos(TPR.th),s=Math.sin(TPR.th);return {lx:dx*c-dz2*s,lz:dx*s+dz2*c};}
+function tw3(lx,lz){const c=Math.cos(TPR.th),s=Math.sin(TPR.th);return {x:TPR.x+lx*c+lz*s,z:TPR.z-lx*s+lz*c};}
+function corners3(x,z,th){const c=Math.cos(th),s=Math.sin(th),hw=TPR.hw,hl=TPR.hl;return [[-hw,-hl],[hw,-hl],[hw,hl],[-hw,hl]].map(q=>[x+q[0]*c+q[1]*s,z-q[0]*s+q[1]*c]);}
+function inEllipse(x,z){return z>=-0.001&&(x/T3.ellA)**2+(z/T3.ellB)**2<=1.0005;}
+function inZone3(){return corners3(TPR.x,TPR.z,TPR.th).every(q=>inEllipse(q[0],q[1]));}
+function resetPose3(){TPR.x=TP_START.x;TPR.z=TP_START.z;TPR.th=TP_START.th;TPR.v=TPR.w=TPR.vL=TPR.vR=0;}
+function resetThree(){
+  tpBalls.forEach(b=>{b.state='supply';b.mesh.visible=false;b.v.set(0,0,0);b.slot=-1;b.rest=0;b.pickT=0;});
+  tpStats={shots:0,balls:0,refills:0,dupShots:0,slotHits:[0,0,0,0,0,0],overLine:0};
+  resetPose3();TPR.wind=0;TPR.reload=0;TPR.lock=0;TPR.armT=0;
+  slotLights.forEach(l=>l.material.color.setHex(0x334155));
+}
+/* 坦克式驅動：每輪只有轉／停（或比例），齒輪盒誤差讓左右輪不一樣快 */
+const TRACK3=0.19;
+function driveGear(){return GEAR[EV==='three'?S.three.gear:S.robot.gear]||GEAR.S2;}
+function robotStep3(inp,dt){
+  const g=driveGear(),ge=(S.robot.ge||0)/100;
+  const locked=TPR.lock>0||S.repairT>0||['countdown','end','test'].includes(S.phase);
+  let tL=locked?0:inp.l*g.v*(1-ge/2),tR=locked?0:inp.r*g.v*(1+ge/2);
+  if(S.fault==='L')tL=0;if(S.fault==='R')tR=0;
+  const k=Math.min(1,dt/0.06);
+  TPR.vL+=(tL-TPR.vL)*k;TPR.vR+=(tR-TPR.vR)*k;
+  TPR.v=(TPR.vL+TPR.vR)/2;TPR.w=(TPR.vR-TPR.vL)/TRACK3;
+  const ox=TPR.x,oz=TPR.z,oy=TPR.th;
+  TPR.th+=TPR.w*dt;TPR.x+=Math.sin(TPR.th)*TPR.v*dt;TPR.z+=Math.cos(TPR.th)*TPR.v*dt;
+  if(S.three.line==='warn'){
+    /* 可以開出投射區（練習判斷）：只限制車身在場地內、不進籃框 */
+    const inField=q=>Math.abs(q[0])<=T3.inner&&q[1]>=-0.001&&q[1]<=T3.slotZ0-0.01;
+    if(!corners3(TPR.x,TPR.z,TPR.th).every(inField)){TPR.x=ox;TPR.z=oz;TPR.th=oy;TPR.v*=0.3;}
+  }else{
+    /* 機構只能在投射區（半橢圓）內移動：四角都要在區內 */
+    const ok=q=>q.every(p=>inEllipse(p[0],p[1]));
+    if(!ok(corners3(TPR.x,TPR.z,TPR.th))){
+      if(ok(corners3(TPR.x,TPR.z,oy)))TPR.th=oy;
+      else if(ok(corners3(ox,oz,TPR.th))){TPR.x=ox;TPR.z=oz;}
+      else{TPR.x=ox;TPR.z=oz;TPR.th=oy;}
+      TPR.v*=0.3;
+    }
+  }
+}
+/* 出手點與初速 */
+const ARM_L=0.13,TOWER_REST=0.2;
+function launchParams(powOverride){
+  const ang=S.three.ang*Math.PI/180,spd=powOverride!=null?powOverride:(S.demoPow!=null?S.demoPow:S.three.pow);
+  const f=[Math.sin(TPR.th),Math.cos(TPR.th)];let lz,ly;
+  if(TPR.type==='arm'){const th=Math.PI/2-ang;lz=0.035-ARM_L*Math.cos(th);ly=0.155+ARM_L*Math.sin(th)+0.02;}
+  else if(TPR.type==='tower'){lz=-0.02-0.21*Math.sin(TOWER_REST);ly=0.05+0.21*Math.cos(TOWER_REST);}
+  else{lz=-0.075+0.18*Math.cos(ang)-0.022*Math.sin(ang);ly=0.07+0.18*Math.sin(ang)+0.022*Math.cos(ang);}
+  const lp=tw3(TPR.type==='tower'?-0.02:0,lz);
+  return {pos:new THREE.Vector3(lp.x,ly,lp.z),vel:new THREE.Vector3(f[0]*Math.cos(ang)*spd,Math.sin(ang)*spd,f[1]*Math.cos(ang)*spd)};
+}
+/* 發射馬達 M2（和清道的滾刷同一個鍵）：按住正轉上弦，轉滿一圈放開就出手；反轉可退弦 */
+const WIND_T=0.9;
+function windStep3(dt,dir){
+  if(TPR.lock>0||TPR.reload>0||S.repairT>0)return;
+  if(dir>0){TPR.wind+=dt/WIND_T;if(TPR.wind>=1){TPR.wind=0;shoot3();}}
+  else if(dir<0)TPR.wind=Math.max(0,TPR.wind-dt/WIND_T);
+}
+function heldBalls3(){return tpBalls.filter(b=>b.state==='held').sort((a,c)=>a.holdIdx-c.holdIdx);}
+function shoot3(){
+  const held=heldBalls3();
+  TPR.armT=0.0001;TPR.reload=0.35;
+  if(!held.length){toast('空投：機器人裡沒有球，按 R／「補球」補球');return;}
+  if(!inZone3()&&S.phase==='run'){tpStats.overLine++;toast('注意：投球時機構超出投射區（規則：投球時機構正投影不可超過投射區）');sfx('bad');}
+  const b=held[0];const lp=launchParams();
+  const err=S.demo?0:S.three.err;const sd=err===0?0:err===1?0.015:0.04;
+  if(sd){lp.vel.multiplyScalar(1+(Math.random()*2-1)*sd);lp.vel.applyAxisAngle(new THREE.Vector3(0,1,0),(Math.random()*2-1)*sd*0.9);}
+  b.state='free';b.p.copy(lp.pos);b.v.copy(lp.vel);b.rest=0;b.bounced=false;b.mesh.visible=true;
+  b.v.x+=Math.sin(TPR.th)*TPR.v;b.v.z+=Math.cos(TPR.th)*TPR.v;
+  heldBalls3().forEach((q,i)=>q.holdIdx=i);
+  tpStats.shots++;tpStats.balls++;sfx('drop');
+}
+function refill3(){
+  if(EV!=='three')return;
+  if(S.phase==='test'||S.phase==='countdown'){toast('裁判鳴哨後才可以放球（規則 15-2 競賽程序）');return;}
+  if(S.phase==='end'||S.repairT>0||TPR.lock>0)return;
+  if(Math.abs(TPR.v)>0.03){toast('先停車再補球');return;}
+  const cap=cap3(),held=heldBalls3().length,sup=tpBalls.filter(b=>b.state==='supply');
+  const n=Math.min(cap-held,sup.length);
+  if(n<=0){toast(held>=cap?'彈匣已滿':'手上沒有球（隊友撿球中）');return;}
+  for(let i=0;i<n;i++){sup[i].state='held';sup[i].holdIdx=held+i;sup[i].mesh.visible=true;}
+  TPR.lock=0.6+0.25*n;tpStats.refills++;toast('補球 '+n+' 顆（補球時不能操作遙控器）');sfx('pick');
+}
+/* 球的物理（三分）：重力＋空氣阻力、方塊碰撞、車身碰撞 */
+function dragK3(){return S.three.drag?0.14:0;}   /* 0.5·ρ·Cd·A/m，乒乓球約 0.14 /m */
+function ballStep3(b,dt){
+  const p=b.p,v=b.v,k=dragK3(),sp=v.length();
+  v.y-=G*dt;if(k&&sp>0)v.addScaledVector(v,-k*sp*dt);
+  p.addScaledVector(v,dt);
+  const floorY=(p.z>T3.slotZ0&&p.z<T3.slotZ1&&Math.abs(p.x)<T3.inner)?0.004:0;
+  const onArea=Math.abs(p.x)<0.42&&p.z>0&&p.z<T3.slotZ1+0.012;
+  if(onArea&&p.y<B3R+floorY){
+    p.y=B3R+floorY;
+    if(v.y<0){v.y=-v.y*0.3;if(v.y<0.08)v.y=0;}   /* 場地有珍珠板與棉花降彈 */
+    const f=Math.max(0,1-(floorY?8:0.6)*dt);v.x*=f;v.z*=f;
+    if(Math.hypot(v.x,v.z)<0.004){v.x=0;v.z=0;}
+  }
+  for(const bx of tpBoxes){
+    const qx=clamp(p.x,bx.x0,bx.x1),qy=clamp(p.y,bx.y0,bx.y1),qz=clamp(p.z,bx.z0,bx.z1);
+    const dx=p.x-qx,dy=p.y-qy,dz2=p.z-qz;const d2=dx*dx+dy*dy+dz2*dz2;
+    if(d2>=B3R*B3R)continue;
+    let d=Math.sqrt(d2),nx,ny,nz;
+    if(d<1e-6){const pen=[[p.x-bx.x0,-1,0,0],[bx.x1-p.x,1,0,0],[p.y-bx.y0,0,-1,0],[bx.y1-p.y,0,1,0],[p.z-bx.z0,0,0,-1],[bx.z1-p.z,0,0,1]].sort((a,c)=>a[0]-c[0])[0];nx=pen[1];ny=pen[2];nz=pen[3];d=-pen[0];}
+    else{nx=dx/d;ny=dy/d;nz=dz2/d;}
+    const push=B3R-d;p.x+=nx*push;p.y+=ny*push;p.z+=nz*push;
+    const vn=v.x*nx+v.y*ny+v.z*nz;if(vn<0){const j=(1+bx.e)*vn;v.x-=j*nx;v.y-=j*ny;v.z-=j*nz;}
+  }
+  /* 車身 */
+  if(p.y-B3R>TPR.bodyH)return;
+  const {lx,lz}=tl3(p.x,p.z);const hw=TPR.hw,hl=TPR.hl;
+  const qx=clamp(lx,-hw,hw),qz=clamp(lz,-hl,hl);let dx=lx-qx,dz2=lz-qz,d=Math.hypot(dx,dz2),nlx,nlz,push;
+  if(d>=B3R)return;
+  if(d<1e-6){const pen=[[lx+hw,-1,0],[hw-lx,1,0],[lz+hl,0,-1],[hl-lz,0,1]].sort((a,c)=>a[0]-c[0])[0];nlx=pen[1];nlz=pen[2];push=pen[0]+B3R;}
+  else{nlx=dx/d;nlz=dz2/d;push=B3R-d;}
+  const c=Math.cos(TPR.th),s=Math.sin(TPR.th);const nx=nlx*c+nlz*s,nz=-nlx*s+nlz*c;
+  p.x+=nx*push;p.z+=nz*push;
+  const rvx=Math.sin(TPR.th)*TPR.v,rvz=Math.cos(TPR.th)*TPR.v;const vn=(v.x-rvx)*nx+(v.z-rvz)*nz;
+  if(vn<0){v.x-=1.4*vn*nx;v.z-=1.4*vn*nz;}
+}
+function ballPairs3(){
+  const act=tpBalls.filter(b=>b.state==='free'||b.state==='scored');
+  for(let i=0;i<act.length;i++)for(let j=i+1;j<act.length;j++){
+    const a=act[i],c=act[j];const dx=c.p.x-a.p.x,dy=c.p.y-a.p.y,dz2=c.p.z-a.p.z;const d=Math.sqrt(dx*dx+dy*dy+dz2*dz2),m=2*B3R;
+    if(d>=m||d<1e-6)continue;
+    const nx=dx/d,ny=dy/d,nz=dz2/d,pen=m-d;const wa=a.state==='scored'?0:1,wc=c.state==='scored'?0:1;if(!wa&&!wc)continue;const ws=wa+wc;
+    a.p.x-=nx*pen*wa/ws;a.p.y-=ny*pen*wa/ws;a.p.z-=nz*pen*wa/ws;c.p.x+=nx*pen*wc/ws;c.p.y+=ny*pen*wc/ws;c.p.z+=nz*pen*wc/ws;
+    const rv=(c.v.x-a.v.x)*nx+(c.v.y-a.v.y)*ny+(c.v.z-a.v.z)*nz;
+    if(rv<0){const jj=-(1.8)*rv/ws;a.v.x-=jj*nx*wa;a.v.y-=jj*ny*wa;a.v.z-=jj*nz*wa;c.v.x+=jj*nx*wc;c.v.y+=jj*ny*wc;c.v.z+=jj*nz*wc;}
+  }
+}
+/* 判定：球在籃框內停住才算進格；彈出去、掉出場地的球由隊友撿回（約 2 秒，推測） */
+function slotsFilled(){return tpStats.slotHits.filter(x=>x>0).length;}
+function judge3(dt){
+  for(const b of tpBalls){
+    if(b.state!=='free')continue;
+    const p=b.p,sp=b.v.length();
+    if(p.y<-0.3||p.z<-0.15||Math.abs(p.x)>0.7||p.z>1.5){b.state='pick';b.pickT=2.0;b.mesh.visible=false;continue;}
+    if(sp<0.03)b.rest+=dt;else b.rest=0;
+    const inSlot=p.z>T3.slotZ0&&p.z<T3.slotZ1&&Math.abs(p.x)<T3.inner&&p.y<T3.slotH;
+    if(inSlot&&b.rest>0.25){
+      const k=clamp(Math.floor((T3.inner-p.x)/T3.slotW),0,5);   /* 從選手角度由左往右編號 */
+      b.state='scored';b.slot=k;b.v.set(0,0,0);
+      if(tpStats.slotHits[k]>0)tpStats.dupShots++;
+      tpStats.slotHits[k]++;slotLights[k].material.color.setHex(0xfacc15);
+      sfx('score');toast('第 '+(k+1)+' 格進球！');
+      if(slotsFilled()===6&&S.phase==='free')toast('6 格都有球了！按「開始實測」可以計時');
+    }else if(!inSlot&&b.rest>1.2){b.state='pick';b.pickT=2.0;b.mesh.visible=false;}
+  }
+  for(const b of tpBalls)if(b.state==='pick'){b.pickT-=dt;if(b.pickT<=0)b.state='supply';}
+}
+function updateTraj3(){
+  if(!S.three.traj){trajDots.forEach(d=>d.visible=false);return;}
+  const lp=launchParams();const p=lp.pos,v=lp.vel,k=dragK3();let n=0;
+  for(let i=0;i<400&&n<trajDots.length;i++){
+    const h=0.005,sp=v.length();v.y-=G*h;if(k)v.addScaledVector(v,-k*sp*h);p.addScaledVector(v,h);
+    if(i%6===0){trajDots[n].position.copy(p);trajDots[n].visible=true;n++;}
+    if(p.y<B3R||p.z>T3.slotZ1)break;
+  }
+  for(;n<trajDots.length;n++)trajDots[n].visible=false;
+}
+/* 示範用：自動算出「剛好越過前板」的力道（實際練習時要自己調） */
+function frontClear(pow){
+  const lp=launchParams(pow);const p=lp.pos,v=lp.vel,k=dragK3();
+  for(let i=0;i<800;i++){const h=0.002,sp=v.length();v.y-=G*h;if(k)v.addScaledVector(v,-k*sp*h);p.addScaledVector(v,h);if(p.z>=T3.slotZ0)return p.y;if(p.y<0)return -1;}
+  return -1;
+}
+function solvePow(){
+  const need=T3.slotH+B3R+0.012;let lo=1.5,hi=6;
+  if(frontClear(hi)<need)return hi;
+  for(let i=0;i<30;i++){const m=(lo+hi)/2;if(frontClear(m)>=need)hi=m;else lo=m;}
+  return hi+0.03;
+}
+function aimAngle(k){const x=T3.inner-(k+0.5)*T3.slotW,z=(T3.slotZ0+T3.slotZ1)/2;return Math.atan2(x-TPR.x,z-TPR.z);}
+function placeHeld3(){
+  const held=heldBalls3();if(!held.length)return;
+  tpRobotG.updateMatrixWorld(true);
+  held.forEach((b,i)=>{
+    let pt;
+    if(TPR.type==='tower')pt=new THREE.Vector3(i===0?-0.02:0.02,0.21,0);
+    else if(TPR.type==='arm'){
+      if(i>0){const w2=tw3(0,-0.04-(i-1)*0.022);b.mesh.position.set(w2.x,0.15+(i-1)*0.008,w2.z);b.mesh.visible=true;return;}
+      pt=new THREE.Vector3(0,0.03,-ARM_L);
+    }else{const drop=TPR.wind>0.75?1:0;pt=i<drop?new THREE.Vector3(0,0.022,0.0565):new THREE.Vector3(0,0.049+(i-drop)*0.042,0.0565);}
+    TPR.arm.localToWorld(pt);b.mesh.position.copy(pt);b.mesh.visible=true;
+  });
+}
+function animRobot3(dt){
+  tpRobotG.position.set(TPR.x,S.repairT>0?0.06:0,TPR.z);tpRobotG.rotation.y=TPR.th;
+  const ang=S.three.ang*Math.PI/180;let target,rate=6;
+  if(TPR.type==='arm')target=-0.2-0.45*TPR.wind;
+  else if(TPR.type==='tower')target=-(TOWER_REST+1.1*TPR.wind);
+  else target=-ang;   /* 活塞砲管固定在仰角，不擺動 */
+  if(TPR.armT>0){TPR.armT+=dt;if(TPR.armT<0.1&&TPR.type!=='bucket'){target=TPR.type==='arm'?(Math.PI/2-ang)+0.5:-TOWER_REST+0.05;rate=45;}if(TPR.armT>0.5)TPR.armT=0;}
+  TPR.arm.rotation.x+=(target-TPR.arm.rotation.x)*Math.min(1,dt*rate);
+  if(TPR.type==='bucket'){TPR.cam.rotation.x=-TPR.wind*Math.PI*2;TPR.hammer.position.z=(TPR.armT>0&&TPR.armT<0.06)?0:-0.06*TPR.wind;}
+  if(TPR.type==='tower')TPR.cam.rotation.x=-TPR.wind*Math.PI*2;
+}
+function stepThree(dt,inp){
+  TPR.lock=Math.max(0,TPR.lock-dt);TPR.reload=Math.max(0,TPR.reload-dt);
+  if(S.phase!=='countdown'&&S.phase!=='end')windStep3(dt,inp.brush);
+  robotStep3(inp,dt);
+  if(S.phase==='test')resetPose3();
+  const n=Math.max(1,Math.ceil(dt/0.004)),h=dt/n;
+  for(let i=0;i<n;i++){for(const b of tpBalls)if(b.state==='free')ballStep3(b,h);ballPairs3();}
+  for(const b of tpBalls){if(b.state==='free'||b.state==='scored')b.mesh.position.copy(b.p);else if(b.state!=='held')b.mesh.visible=false;}
+  judge3(dt);placeHeld3();animRobot3(dt);updateTraj3();
+}
+function inspect3(){
+  const s=SIZE3[S.three.type];const wt=(s[2]+S.three.wt)/1000;const sizeOk=s[0]<=22&&s[1]<=22;const wOk=wt<=0.9;
+  return {sizeOk,wOk,mOk:true,ok:sizeOk&&wOk,wt,s};
+}
+function endRun3(reason){
+  S.phase='end';setMsg('');
+  const n=S.dq?0:slotsFilled();const hits=tpStats.slotHits.reduce((a,c)=>a+c,0);const ins=inspect3();
+  let rows='<table class="t"><tr><th>項目</th><th>結果</th></tr>';
+  if(S.dq)rows+='<tr><td>判定</td><td class="bad">偷跑兩次，該次 0 分</td></tr>';
+  rows+=`<tr><td>進格數（原始成績）</td><td><b>${n} / 6</b></td></tr>`;
+  rows+=`<tr><td>停表秒數</td><td>${S.doneTime!=null&&!S.dq?S.doneTime.toFixed(2)+' 秒':'未完成（6 格沒有都進球）'}</td></tr>`;
+  rows+=`<tr><td>出手次數</td><td>${tpStats.shots} 次（有球 ${tpStats.balls} 顆）</td></tr>`;
+  rows+=`<tr><td>進籃框的球</td><td>${hits}（命中率 ${tpStats.balls?Math.round(hits/tpStats.balls*100):0}%）</td></tr>`;
+  rows+=`<tr><td>投進已經有球的格子</td><td>${tpStats.dupShots} 球</td></tr>`;
+  rows+=`<tr><td>補球次數</td><td>${tpStats.refills}</td></tr>`;
+  if(S.three.line==='warn')rows+=`<tr><td>超出投射區出手</td><td>${tpStats.overLine} 次（規則沒寫罰則，以裁判判定為準）</td></tr>`;
+  rows+='<tr><td>各格進球</td><td>'+tpStats.slotHits.map((h,i)=>'第'+(i+1)+'格 '+h).join('　')+'</td></tr>';
+  rows+=`<tr><td>維修次數</td><td>${S.stats.repairs}</td></tr>`;
+  rows+=`<tr><td>機器人重量（估）</td><td>${Math.round(ins.wt*1000)} g（同分同秒時重者勝）</td></tr>`;
+  rows+=`<tr><td>檢錄</td><td class="${ins.ok?'ok':'bad'}">${ins.ok?'通過':'不通過（實際比賽會被扣分或取消資格）'}</td></tr></table>`;
+  const tips=[];
+  if(tpStats.balls&&hits/tpStats.balls<0.4)tips.push('命中率偏低：先固定一個角度，只調力道，記下「力道 ↔ 距離」的對應。');
+  if(tpStats.dupShots>=2)tips.push('有球投進已經有球的格子。10 顆球很珍貴，進一格就換下一格。');
+  if(tpStats.overLine)tips.push(`有 ${tpStats.overLine} 次投球時機構超出投射區。規則要求投球時機構正投影不可超過投射區，正式比賽可能被裁判判定違規。`);
+  if(tpStats.refills>4)tips.push('補球次數多：補球時不能操作，加大彈匣容量可以少停幾次。');
+  const miss=tpStats.slotHits.map((h,i)=>h?0:i+1).filter(x=>x);if(miss.length&&!S.dq)tips.push('還沒進球的格子：第 '+miss.join('、')+' 格。外側的格子比較遠，要靠移動位置加轉向來瞄準，力道也要加一點。');
+  if(!ins.ok)tips.push('檢錄沒過：三分高手含造型要在 22×22 cm 內、不超過 900 g。');
+  if(!S.dq){const best=ls.get('pt3_best',null);const t=S.doneTime;
+    if(n>0&&(!best||n>best.n||(n===best.n&&t!=null&&(best.t==null||t<best.t)))){ls.set('pt3_best',{n,t});tips.unshift('🏆 新的最佳紀錄！');}}
+  document.getElementById('resBody').innerHTML=`<p class="small">${reason}</p>`+rows+(tips.length?`<h4>教練提醒</h4><ul>${tips.map(t=>'<li>'+t+'</li>').join('')}</ul>`:'')+
+    '<p class="small">相對分數依全體隊伍排名：第 1 名 100 分，之後每名減 2 分；同分先比秒數（少者勝），再比重量（重者勝）。本表只顯示這一場的原始成績。</p>';
+  document.getElementById('mResult').classList.add('on');
+  updBest();sfx('whistle');
+}
+function hud3(){
+  const held=heldBalls3().length,sup=tpBalls.filter(b=>b.state==='supply').length,pick=tpBalls.filter(b=>b.state==='pick').length;
+  document.getElementById('hBalls').textContent=`進格 ${slotsFilled()} / 6`;
+  document.getElementById('hHold').textContent=`彈匣 ${held}/${cap3()}｜手上 ${sup}${pick?'｜撿球中 '+pick:''}｜上弦 ${Math.round(TPR.wind*100)}%`+((S.robot.fine||'normal')!=='normal'?'｜'+FINE_NAME[S.robot.fine]:'');
+  const st={free:S.demo?'示範中（碰方向鍵接手）':'自由練習',test:'賽前測試（車子不動，還不能放球）',countdown:'預備',run:S.repairT>0?'維修中（時間繼續）':(TPR.lock>0?'補球中（不能操作）':(S.fault?'⚠ 馬達故障':'比賽中')),end:'結束'}[S.phase];
+  document.getElementById('hState').textContent=st+`｜${TYPE3_NAME[S.three.type]}｜驅動 ${driveGear().n}`+(S.three.line==='warn'&&!inZone3()?'｜⚠ 超出投射區':'');
+}
+/* 三分規則卡、示範、測驗（規則：2026PT 單項賽競賽規則 p.31–33） */
+const DEMO3_SHOT=[
+  {say:'先往前開一點，離開投射區後緣，原地轉向時車尾才不會壓線。',go:[0,0.15]},
+  {say:'裁判鳴哨後才可以放球：按 R／「補球」把球放進彈匣，補球時不能操作遙控器。',refill:true},{wait:1.4},
+  {say:'用左右輪原地轉向，對準第 3 格。',aim:2},
+  {say:'按住 Q／「發射」讓發射馬達上弦，轉滿一圈自動出手。',fire:true},{wait:1.6},
+  {say:'轉向對準第 4 格，再發射一次。',aim:3},{fire:true},{wait:1.8},
+  {say:'外側的格子比較遠，力道要加大。示範會自動算力道；你自己練習時要調「機器人」頁的橡皮筋力道。',wait:3}
+];
+const DEMO3_LINE=[
+  {say:'投射區是寬 66、深 30 cm 的半橢圓。往前開，看車子在線前停住。',go:[0,0.3],tol:0.02,tmax:3.5},
+  {say:'規則：投球時機構正投影面積不可超過投射區。可以在「場地」頁改成「可以開出去」，練習自己判斷。',wait:3.5}
+];
+const DEMO3_FULL=(()=>{const a=[{say:'完整示範：補球、瞄準、發射，6 格都進球就停表。',go:[0,0.15]}];
+  for(let k=0;k<6;k++){a.push({refill:'empty'},{wait:0.2},{say:'對準第 '+(k+1)+' 格。',aim:k},{fire:true},{wait:1.7});}
+  return a;})();
+const CARDS_3=[
+  {t:'1. 場地總覽',b:'場地長 118、寬 84 cm，四周有珍珠板和棉花降低彈跳。機構只能在前方寬 66、深 30 cm 的半橢圓「投射區」裡移動。對面是 6 格籃框，每格都有紅外線感應。籃框前板高、深度每年可能不同，可在「場地」頁調整。',hl(){HL3.ell.visible=true;HL3.slot.visible=true;}},
+  {t:'2. 測試、預備與偷跑',b:'就位後有 20 秒測試機器人（測試時還沒有競賽用球），接著預備，裁判給 10 顆乒乓球；鳴哨後才可以放球。鳴哨前就動算偷跑：第一次警告，第二次喪失該次競賽資格（0 分）。',hl(){HL3.ell.visible=true;}},
+  {t:'3. 補球與隊友',b:'補給乒乓球時可以用手，但不能同時操作遙控器。另一位隊友可以給意見、幫忙撿投出去的球，但不能碰機器人。模擬器裡沒進的球約 2 秒後回到手上。',hl(){},demo:()=>DEMO3_SHOT.slice(0,3)},
+  {t:'4. 瞄準與發射',b:'發射馬達接在 M2（跟清道達人的滾刷同一個鍵）。用左右輪轉向對準，按住發射鍵上弦，轉滿一圈就出手。看預測軌跡調角度和力道；越外側的格子越遠。',hl(){HL3.slot.visible=true;},demo:()=>DEMO3_SHOT},
+  {t:'5. 投射區限制',b:'投球時，機構正投影面積不可超過投射區（規則 15-2 競賽方式 5）。規則沒有寫罰則，模擬器預設把車擋在區內；在「場地」頁可改成能開出去，超線出手會記錄在成績表。',hl(){HL3.ell.visible=true;},demo:()=>DEMO3_LINE},
+  {t:'6. 計分與停錶',b:'球彈進籃框算分，彈出來不算。10 顆球不限投球次數，每格不限投；6 格都各進 1 球，計時器就停止，登記秒數。成績先比進格數，再比秒數（少者勝），再比重量（重者勝）。',hl(){HL3.slot.visible=true;}},
+  {t:'7. 維修規定',b:'鳴哨後任一機構不動、翻覆、馬達空轉，可以向裁判申請定點定向拿起維修，時間繼續不停止，修好後在原位置、原方向放回去。',hl(){}},
+  {t:'8. 機器人檢錄',b:'三分高手含造型長、寬都要在 22 cm 內，重量不超過 900 g；遙控組最多 4 顆馬達。可以在「機器人」頁換車型、加配重，看檢錄結果。',hl(){sizeBox3.position.set(TPR.x,0.06,TPR.z);sizeBox3.rotation.y=TPR.th;sizeBox3.visible=true;HL3.ell.visible=true;}},
+  {t:'9. 完整示範',b:'補球、瞄準、發射，6 格各進 1 球就停錶（示範會自動算力道、沒有機構誤差）。',hl(){HL3.slot.visible=true;},demo:()=>DEMO3_FULL}
+];
+const QUIZ_3=[
+  {q:'三分高手的投射區是什麼形狀？',o:['邊長 30 cm 正方形','寬 66、深 30 cm 半橢圓','直徑 30 cm 圓形','整個場地都可以'],a:1,e:'規則 15-2：機構可移動區域為直徑 66 公分、半徑 30 公分之半橢圓形範圍。'},
+  {q:'什麼時候可以把乒乓球放進機器人？',o:['20 秒測試時','預備時','裁判鳴哨後','隨時都可以'],a:2,e:'競賽程序：比賽開始（裁判吹哨）→ 始可放球。'},
+  {q:'補給乒乓球時可以操作遙控器嗎？',o:['可以','不可以','只能轉向','只能發射'],a:1,e:'比賽過程中，參賽者需補給乒乓球時，不得操作控制器。'},
+  {q:'計時器什麼時候停止？',o:['投完 10 顆','進 3 顆球','6 格每格都進 1 球','120 秒到才停'],a:2,e:'每個籃框皆投入 1 顆球後，停止計算秒數。'},
+  {q:'球彈進籃框又彈出來，算分嗎？',o:['算','不算','算一半','裁判決定'],a:1,e:'彈球進集球區該球計分；若球體彈出集球區則不算分。'},
+  {q:'三分高手作品含造型的尺寸限制？',o:['22×22 cm','25×25 cm','30×30 cm','沒有限制'],a:0,e:'三分高手 22×22 cm；30×30 是清道達人。'},
+  {q:'進格數一樣，怎麼比？',o:['比重量輕的贏','秒數少的贏，再同比重量重的贏','抽籤','比造型'],a:1,e:'同分比序：秒數少贏 > 重者贏。'},
+  {q:'比賽中申請維修，計時會怎樣？',o:['暫停計時','繼續走、不停止','扣 10 秒','重新開始'],a:1,e:'定點定向取起維修，時間繼續不停止。'}
+];
+
+/* ---------- 輸入 ---------- */
+const keys={};
+const touchIn={lx:0,ly:0,rx:0,ry:0,active:false};
+let gpState={lx:0,ly:0,rx:0,ry:0,on:false,btn:[]};
+const dz=v=>Math.abs(v)<0.12?0:v;
+/* [FIX 1] 鍵盤：焦點停在下拉選單、滑桿、按鈕時，方向鍵會被它們吃掉（甚至改到設定），
+   車子不動。現在只有文字輸入框會擋鍵盤，其他元件一律先移開焦點再操控。 */
+const CTRL_KEYS=['KeyW','KeyS','KeyI','KeyK','ArrowUp','ArrowDown','KeyQ','KeyE','KeyR','KeyZ','KeyC','KeyF','KeyT','KeyV','ShiftLeft','ShiftRight','Space','Enter'];
+function isTextField(el){return el&&(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&(el.type==='text'||el.type==='search')));}
+window.addEventListener('keydown',e=>{
+  if(isTextField(e.target))return;
+  if(!CTRL_KEYS.includes(e.code))return;
+  e.preventDefault();
+  const ae=document.activeElement;if(ae&&ae!==document.body&&ae.blur)ae.blur();
+  if(e.repeat){keys[e.code]=true;return;}
+  keys[e.code]=true;
+  if(e.code==='KeyR'){if(EV==='three')refill3();else toggleBrush();}
+  if(e.code==='KeyT')requestRepair();
+  if(e.code==='KeyV')cycleCam();
+  if(e.code==='KeyF')cycleFine();
+  if(e.code==='Enter'&&['free','end','test'].includes(S.phase))startRun();
+});
+window.addEventListener('keyup',e=>{keys[e.code]=false;});
+/* [FIX 2] 視窗失去焦點時清掉按鍵，避免車子一直衝 */
+function clearKeys(){for(const k in keys)keys[k]=false;}
+window.addEventListener('blur',clearKeys);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearKeys();});
+/* [FIX 14] 照實機遙控器（ZhengXueTech/powertech controller）：坦克式，每個馬達只有「正轉／反轉／停」。
+   鍵盤 W/S＝左輪（M4）、↑↓ 或 I/K＝右輪（M1）、Q/E＝滾刷 M2、Z/C＝後門 M3。 */
+let simClock=0;const fineT={L:{v:0,t0:0},R:{v:0,t0:0}};
+const FINE_NAME={normal:'正常',jog:'點動',slow:'慢速'};
+function fineGate(side,v,mode){
+  const st=fineT[side];if(v!==st.v){st.v=v;st.t0=simClock;}
+  if(!v||mode==='normal')return v;
+  const t=simClock-st.t0;
+  if(mode==='jog')return t<0.12?v:0;
+  return (t%0.16)<0.08?v:0;
+}
+function cycleFine(){const o=['normal','jog','slow'];S.robot.fine=o[(o.indexOf(S.robot.fine||'normal')+1)%3];document.getElementById('fine').value=S.robot.fine;saveRobot();toast('微調模式：'+FINE_NAME[S.robot.fine]);}
+function readInput(){
+  let fwd=0,turn=0,l=0,r=0,any=false;
+  const tank=S.robot.ctl==='tank';
+  const kl=(keys.KeyW?1:0)-(keys.KeyS?1:0),kr=((keys.ArrowUp||keys.KeyI)?1:0)-((keys.ArrowDown||keys.KeyK)?1:0);
+  if(touchIn.active){
+    if(tank){l=-touchIn.ly;r=-touchIn.ry;}else{fwd=-touchIn.ly;turn=touchIn.rx;}
+  }
+  if(gpState.on&&(gpState.lx||gpState.ly||gpState.rx||gpState.ry)){
+    if(tank){l=-gpState.ly;r=-gpState.ry;}else{fwd=-gpState.ly;turn=gpState.rx;}
+  }
+  if(S.robot.digital!==false){const dg=v=>Math.abs(v)>=0.3?Math.sign(v):0;l=dg(l);r=dg(r);fwd=dg(fwd);turn=dg(turn);}
+  if(!tank){l=fwd+turn*0.75;r=fwd-turn*0.75;const m=Math.max(1,Math.abs(l),Math.abs(r));l/=m;r/=m;}
+  if(!l&&!r){l=kl;r=kr;}
+  any=Math.abs(l)>0.05||Math.abs(r)>0.05;
+  /* 微調：點動／慢速脈衝（只作用在左右輪）；按住 Shift＝暫時慢速 */
+  const mode=(keys.ShiftLeft||keys.ShiftRight||S.slow)?'slow':(S.robot.fine||'normal');
+  l=fineGate('L',l,mode);r=fineGate('R',r,mode);
+  /* 滾刷 M2：按住收／吐；常開時沒按吐球就一直收 */
+  const bi=keys.KeyQ||keys.Space||S.tIn||gpState.btn[4],bo=keys.KeyE||S.tOut||gpState.btn[5];
+  let brush=bi&&bo?0:bo?-1:(bi||(S.brushOn&&EV==='sweep'))?1:0;   /* 三分高手的 M2 是發射馬達，沒有常開 */
+  /* 後門 M3：按住才轉，放開停在原位 */
+  const da=keys.KeyZ||S.tDoorA||gpState.btn[6],db=keys.KeyC||S.tDoorB||gpState.btn[7];
+  const door=da&&db?0:da?1:db?-1:0;
+  return {l,r,any,brush,door};
+}
+/* 搖桿輪詢：按鍵用前一幀比對做「按下瞬間」 */
+let gpPrev=[];
+function pollGamepad(){
+  const gps=navigator.getGamepads?navigator.getGamepads():[];let gp=null;
+  for(const g of gps){if(g){gp=g;break;}}
+  if(!gp){gpState.on=false;return;}
+  gpState.on=true;
+  gpState.lx=dz(gp.axes[0]||0);gpState.ly=dz(gp.axes[1]||0);gpState.rx=dz(gp.axes[2]||0);gpState.ry=dz(gp.axes[3]||0);
+  gpState.btn=gp.buttons.map(b=>b.pressed||b.value>0.5);
+  const down=i=>gpState.btn[i]&&!gpPrev[i];
+  /* [FIX 8] RT＝掃片開／關（A 也可以） */
+  if(down(0)){if(EV==='three')refill3();else toggleBrush();}
+  if(down(8))cycleFine();
+  if(down(2))requestRepair();
+  if(down(3))cycleCam();
+  if(down(9)&&['free','end','test'].includes(S.phase))startRun();
+  gpPrev=gpState.btn.slice();
+}
+/* 觸控雙搖桿 */
+function setupJoy(id,cb){
+  const el=document.getElementById(id),knob=el.querySelector('.knob');let pid=null;
+  const upd=e=>{const rc=el.getBoundingClientRect();let x=(e.clientX-rc.left-rc.width/2)/(rc.width/2),y=(e.clientY-rc.top-rc.height/2)/(rc.height/2);
+    const m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}
+    /* [FIX 9] 戰車式：虛擬搖桿只能上下推 */
+    if(S.robot.ctl==='tank')x=0;
+    knob.style.transform=`translate(${x*rc.width*0.32}px,${y*rc.height*0.32}px)`;cb(x,y);};
+  el.addEventListener('pointerdown',e=>{pid=e.pointerId;el.setPointerCapture(pid);el.classList.add('active');touchIn.active=true;upd(e);});
+  el.addEventListener('pointermove',e=>{if(e.pointerId===pid)upd(e);});
+  const end=e=>{if(e.pointerId!==pid)return;pid=null;el.classList.remove('active');knob.style.transform='';cb(0,0);};
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+}
+setupJoy('joyL',(x,y)=>{touchIn.lx=x;touchIn.ly=dz(y);});
+setupJoy('joyR',(x,y)=>{touchIn.rx=dz(x);touchIn.ry=dz(y);});
+function holdBtn(id,on,off){const b=document.getElementById(id);
+  b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);b.classList.add('on');on();});
+  const end=()=>{b.classList.remove('on');off();};b.addEventListener('pointerup',end);b.addEventListener('pointercancel',end);}
+holdBtn('tIn',()=>{S.tIn=true;},()=>{S.tIn=false;});
+holdBtn('tOut',()=>{S.tOut=true;},()=>{S.tOut=false;});
+holdBtn('tDump',()=>{S.tDoorA=true;},()=>{S.tDoorA=false;});
+holdBtn('tClose',()=>{S.tDoorB=true;},()=>{S.tDoorB=false;});
+document.getElementById('tSlow').addEventListener('click',cycleFine);
+document.getElementById('tBrush').addEventListener('click',()=>{if(EV==='three')refill3();else toggleBrush();});
+document.getElementById('tFix').addEventListener('click',requestRepair);
+function toggleBrush(){S.brushOn=!S.brushOn;document.getElementById('tBrush').classList.toggle('on',S.brushOn);toast(S.robot.mech==='brush'?(S.brushOn?'滾刷常開：開':'滾刷常開：關'):'這個車型沒有滾刷');}
+
+/* ---------- 物理 ---------- */
+const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function toLocal(x,z){const dx=x-R.x,dz2=z-R.z,c=Math.cos(R.th),s=Math.sin(R.th);return [dx*c-dz2*s,dx*s+dz2*c];}
+function toWorld(lx,lz){const c=Math.cos(R.th),s=Math.sin(R.th);return [R.x+lx*c+lz*s,R.z-lx*s+lz*c];}
+function robotPointVel(x,z){const f=[Math.sin(R.th),Math.cos(R.th)];const dx=x-R.x,dz2=z-R.z;return [f[0]*R.v+R.w*dz2,f[1]*R.v-R.w*dx];}
+/* 機器人可活動區＝場地 ∪ 出發區（已扣掉圍牆木棒半徑） */
+function nearestInRegion(x,z){
+  /* 點在場地或出發區內就不推；在外面時，依車子中心所在區域決定往哪邊推（避免在出發區開口的轉角卡住） */
+  const m=F-WALL_R;
+  const a=[clamp(x,-m,m),clamp(z,-m,m)];
+  const b=[clamp(x,START.x0+WALL_R,START.x1+0.05),clamp(z,START.z0+WALL_R,START.z1-WALL_R)];
+  const da=Math.hypot(a[0]-x,a[1]-z),db=Math.hypot(b[0]-x,b[1]-z);
+  if(da<1e-9||db<1e-9)return [x,z];
+  return R.x>START.x1?a:b;
+}
+function robotSamples(){const {W}=S.robot;const L=LT();const hw=W/2,hl=L/2;
+  return [[hw,hl],[-hw,hl],[hw,-hl],[-hw,-hl],[0,hl],[0,-hl],[hw,0],[-hw,0]].map(p=>toWorld(p[0],p[1]));}
+let postContact=false;
+function stepRobot(dt,inp){
+  const g=GEAR[S.robot.gear];const mass=weight();const acc=g.f/mass;
+  const ge=(S.robot.ge||0)/100;   /* [FIX 14] 齒輪盒誤差：右輪比左輪快 ge，兩輪同時按也會慢慢偏 */
+  let tl=inp.l*g.v*(1-ge/2),tr=inp.r*g.v*(1+ge/2);
+  if(S.repairT<=0)R.gateT=clamp(R.gateT+inp.door*dt/(DOOR_G[S.robot.dGear]||0.7),0,1);   /* 後門 M3：按住才動，放開停在原位 */
+  if(S.fault==='L')tl=0;if(S.fault==='R')tr=0;
+  if(S.repairT>0){tl=tr=0;}
+  const ap=(cur,tgt)=>{const d=tgt-cur,mx=acc*dt;return cur+clamp(d,-mx,mx);};
+  R.vL=ap(R.vL,tl);R.vR=ap(R.vR,tr);
+  R.v=(R.vL+R.vR)/2;R.w=(R.vR-R.vL)/S.robot.W;
+  R.th=wrap(R.th+R.w*dt);
+  R.x+=Math.sin(R.th)*R.v*dt;R.z+=Math.cos(R.th)*R.v*dt;
+  /* 木柱碰撞 */
+  const {W}=S.robot;const L=LT();let touch=false;
+  for(const p of POSTS){
+    const [lx,lz]=toLocal(p[0],p[1]);const cx=clamp(lx,-W/2,W/2),cz=clamp(lz,-L/2,L/2);
+    let nx=lx-cx,nz=lz-cz,d=Math.hypot(nx,nz);
+    if(d<POST_R){
+      touch=true;let pen;
+      if(d<1e-6){ /* 柱心在車體內：沿最短邊推出 */
+        const ex=W/2-Math.abs(lx),ez=L/2-Math.abs(lz);
+        if(ex<ez){nx=Math.sign(lx)||1;nz=0;pen=ex+POST_R;}else{nx=0;nz=Math.sign(lz)||1;pen=ez+POST_R;}
+      }else{nx/=d;nz/=d;pen=POST_R-d;}
+      const c=Math.cos(R.th),s=Math.sin(R.th);
+      const wx=nx*c+nz*s,wz=-nx*s+nz*c;
+      R.x-=wx*pen;R.z-=wz*pen;
+    }
+  }
+  if(touch&&!postContact&&Math.abs(R.v)>0.12&&S.phase==='run')S.stats.postHits++;
+  postContact=touch;
+  /* 圍牆 */
+  for(let it=0;it<3;it++){
+    let mx=0,mz=0,best=0;
+    for(const p of robotSamples()){const n=nearestInRegion(p[0],p[1]);const dx=n[0]-p[0],dz2=n[1]-p[1];const d=Math.hypot(dx,dz2);if(d>best){best=d;mx=dx;mz=dz2;}}
+    if(best<1e-6)break;R.x+=mx;R.z+=mz;
+  }
+}
+function touchingPost(){
+  const {W}=S.robot;const L=LT();
+  for(const p of POSTS){const [lx,lz]=toLocal(p[0],p[1]);const cx=clamp(lx,-W/2,W/2),cz=clamp(lz,-L/2,L/2);if(Math.hypot(lx-cx,lz-cz)<POST_R+0.006)return true;}
+  return false;
+}
+/* 空隙比球小時，球最多只能陷進縫裡 sink 的深度，不會被推出場外；空隙比球大時球會漏出去（不計分） */
+function outOfField(b){
+  const m=WALL_R+b.r*0.5;
+  const inF=Math.abs(b.x)<=F+m&&Math.abs(b.z)<=F+m;
+  const inS=b.x>=START.x0-m&&b.x<=START.x1&&Math.abs(b.z)<=START.z1+m;
+  const inZ=b.x>=ZONE.x0&&b.x<=ZONE.x1+m&&Math.abs(b.z)<=ZONE.z1+m;
+  return !inF&&!inS&&!inZ;
+}
+function markOut(b,why){   /* [FIX 18] 規則 K-3：球滾出場地外不列入計分；規則沒有可以撿回的規定 → 留在場外 */
+  b.st='out';b.over=false;b.vx=b.vz=b.vy=0;b.y=b.r;b.inZone=false;
+  if(S.phase==='run')S.stats.out=(S.stats.out||0)+1;
+  toast(why+'：依規則不列入計分，也不能撿回場內');
+}
+function containBall(b){
+  if(b.over){   /* 飛在空中：落地時在場外就出局，落在場內就繼續 */
+    if(b.y<=b.r+1e-3&&b.vy<=0){b.over=false;if(outOfField(b)){markOut(b,'球被撞飛出場外');return;}}
+    else return;
+  }
+  const sk=sinkDepth(b.r);
+  if(sk==null){
+    const inF=Math.abs(b.x)<=F+0.03&&Math.abs(b.z)<=F+0.03;
+    const inS=b.x>=START.x0-0.03&&b.x<=START.x1&&Math.abs(b.z)<=START.z1+0.03;
+    const inZ=b.x>=ZONE.x0&&b.x<=ZONE.x1+0.03&&Math.abs(b.z)<=ZONE.z1+0.03;
+    if(!inF&&!inS&&!inZ){markOut(b,'球從圍牆縫隙漏出場外');}
+    return;
+  }
+  const bounce=(k)=>{if(k==='x')b.vx*=-0.3;else b.vz*=-0.3;};
+  /* [FIX 10] 依球「目前所在的區域」限制位置：只有穿過出發區開口、或越過擋板時才換區域。
+     舊版只看 x 座標判斷區域，球陷進左右牆的縫時會被誤判成在出發區／集球區，被瞬間移位到場外或集球區。 */
+  if(b.reg==='F'){
+    if(b.x<-F-0.002&&Math.abs(b.z)<START.z1-0.002)b.reg='S';
+    else if(b.x>ZONE.x0+0.002&&Math.abs(b.z)<ZONE.z1)b.reg='Z';
+  }else if(b.reg==='S'){ if(b.x>=-F)b.reg='F'; }
+  else if(b.reg==='Z'){ if(b.x<ZONE.x0-0.002)b.reg='F'; }
+  if(b.reg==='S'){
+    const zm=START.z1+sk;if(Math.abs(b.z)>zm){b.z=Math.sign(b.z)*zm;bounce('z');}
+    if(b.x<START.x0-sk){b.x=START.x0-sk;bounce('x');}
+    return;
+  }
+  if(b.reg==='Z'){
+    const zm=ZONE.z1+sk;if(Math.abs(b.z)>zm){b.z=Math.sign(b.z)*zm;bounce('z');}
+    if(b.x>ZONE.x1+sk){b.x=ZONE.x1+sk;bounce('x');}
+    return;
+  }
+  const lim=F+sk;
+  if(Math.abs(b.z)>lim){b.z=Math.sign(b.z)*lim;bounce('z');}
+  if(b.x<-lim&&Math.abs(b.z)>START.z1-WALL_R){b.x=-lim;bounce('x');}
+  if(b.x>lim&&Math.abs(b.z)>ZONE.z1-WALL_R){b.x=lim;bounce('x');}
+}
+function stepBalls(dt,inp){
+  const {W,mech,ex}=S.robot;const L=LT();const swc=Math.min(S.robot.sw,W);
+  const cap=capacity();
+  /* 收球（先判定，再推開） */
+  R.capT-=dt;R.warnT=(R.warnT||0)-dt;
+  const brushWorks=mech==='brush'?inp.brush>0:mech==='scoop';
+  R.combKick=Math.max(0,R.combKick-dt);
+  for(const b of balls){
+    if(!b.alive||b.st!=='field'||b.ej>0||b.y>b.r+0.01)continue;
+    const [lx,lz]=toLocal(b.x,b.z);
+    /* [FIX 13] 掃片吃球範圍放寬：球只要有一半碰到掃片就吃得到（舊版要整顆球在掃片寬度內） */
+    const inMouth=lz>L/2-b.r-0.012&&lz<L/2+b.r+0.02&&Math.abs(lx)<swc/2+b.r*0.3;
+    if(mech==='comb'){
+      /* [FIX 14] 梳齒單向門：車往前開碰到球，球推開梳齒進籠；梳齒掀起或籠滿就不收 */
+      const inC=lz>L/2-b.r-0.03&&lz<L/2+b.r+0.004&&Math.abs(lx)<W/2-0.01;
+      if(inC&&R.v>0.02&&R.gateT<0.3&&R.capT<=0&&heldUnits()+(b.big?2:1)<=cap&&b.r*2<=ex+0.05){b.st='held';R.held.push(b);R.capT=0.05;R.combKick=0.12;sfx('pick');}
+      continue;
+    }
+    if(inMouth&&brushWorks&&R.capT<=0&&heldUnits()+(b.big?2:1)<=cap){
+      const okScoop=mech==='brush'||R.v>0.05;
+      let bigOk=b.r*2<=ex+0.05; /* 大球要能被抬上出球口高度 */
+      if(mech==='brush'){const g=brushGeo();bigOk=true;   /* [FIX 16] 滾刷：球要鑽得過軸下，刷片也要碰得到球 */
+        if(b.r*2>g.under-0.004){bigOk=false;if(R.warnT<=0){toast(`球 ${(b.r*200).toFixed(0)} cm 過不了滾刷軸下（空隙 ${(g.under*100).toFixed(1)} cm），把滾刷軸架高`);R.warnT=3;}}
+        else if(g.tip>b.r*2*0.75){bigOk=false;if(R.warnT<=0){toast(`刷片尖離地 ${(g.tip*100).toFixed(1)} cm，刷不到 ${(b.r*200).toFixed(0)} cm 的球，把滾刷軸降低`);R.warnT=3;}}}
+      if(okScoop&&bigOk){
+        b.st='held';R.held.push(b);if(mech==='brush'){b.lift=1;b.lx0=clamp(lx,-swc/2+b.r,swc/2-b.r);}
+        R.capT=(mech==='brush'?0.16*(BRUSH_G[S.robot.bGear]||1):0.05)*(1+Math.max(0,ex-0.04)/0.06);
+        sfx('pick');continue;
+      }
+    }
+  }
+  /* 倒球 */
+  R.dumpT-=dt;
+  const gateOpen=R.gateT>0.6;
+  if(mech==='comb'&&gateOpen&&R.held.length&&R.dumpT<=0&&S.repairT<=0){
+    /* 梳齒掀起：籠裡的球從前方滾出 */
+    const b=R.held.pop();const lx=(Math.random()-0.5)*Math.min(0.08,W-0.06);
+    const [wx,wz]=toWorld(lx,L/2+b.r+0.004);const f=[Math.sin(R.th),Math.cos(R.th)];const pv=robotPointVel(wx,wz);
+    b.st='field';b.reg='F';b.ej=0.45;b.x=wx;b.z=wz;b.y=ex+b.r;b.vx=pv[0]+f[0]*0.5;b.vz=pv[1]+f[1]*0.5;b.vy=0;b.bounced=false;
+    R.dumpT=0.15;sfx('drop');
+  }else if(mech==='brush'&&inp.brush<0&&R.held.length&&R.dumpT<=0&&S.repairT<=0){
+    /* 滾刷反轉：從前面吐球（還在導板上的球先吐） */
+    let k=R.held.findIndex(x=>x.lift>0);if(k<0)k=R.held.length-1;const b=R.held.splice(k,1)[0];b.lift=0;const [wx,wz]=toWorld(0,L/2+b.r+0.01);const f=[Math.sin(R.th),Math.cos(R.th)];const pv=robotPointVel(wx,wz);
+    b.st='field';b.reg='F';b.ej=0.35;b.x=wx;b.z=wz;b.y=b.r;b.vx=pv[0]+f[0]*0.45;b.vz=pv[1]+f[1]*0.45;b.vy=0;b.bounced=false;
+    R.dumpT=0.25;
+  }
+  /* [FIX 14] 後門開著、而且滾刷往內轉把球推過去才出球（鏟斗款沒有滾刷，門開就滾出） */
+  if(mech!=='comb'&&gateOpen&&(mech==='scoop'||inp.brush>0)&&R.held.some(x=>!(x.lift>0))&&R.dumpT<=0&&S.repairT<=0){
+    let k=-1;for(let i=R.held.length-1;i>=0;i--)if(!(R.held[i].lift>0)){k=i;break;}const b=R.held.splice(k,1)[0];
+    const lx=(Math.random()-0.5)*Math.min(0.08,W-0.06);
+    const [wx,wz]=toWorld(lx,-L/2);
+    const f=[Math.sin(R.th),Math.cos(R.th)];const pv=robotPointVel(wx,wz);
+    b.st='field';b.reg='F';b.ej=0.45;b.x=wx;b.z=wz;b.y=ex+b.r;b.vx=pv[0]-f[0]*0.75;b.vz=pv[1]-f[1]*0.75;b.vy=0;b.bounced=false;
+    R.dumpT=0.13;sfx('drop');
+  }
+  /* 被動鏟斗急轉掉球 */
+  if(mech==='scoop'&&R.held.length&&Math.abs(R.w)>2.4&&Math.abs(R.v)>0.15&&Math.random()<dt*1.5){
+    const b=R.held.shift();const [wx,wz]=toWorld(0,L/2+b.r+0.005);const pv=robotPointVel(wx,wz);
+    b.st='field';b.reg='F';b.ej=0.3;b.x=wx;b.z=wz;b.y=b.r;b.vx=pv[0];b.vz=pv[1];b.vy=0;S.stats.spill++;toast('急轉彎，球從鏟斗掉出來了！');
+  }
+  /* 車上的球跟著車 */
+  const cols=Math.max(1,Math.floor((W-0.06)/0.045));
+  const bgF=brushGeo(),arcF=brushArc(bgF,ex);
+  let slot=0;
+  R.held.forEach((b)=>{
+    if(b.lift>0){   /* [FIX 16] 球沿弧形導板被刷片往上推，到頂才落進料斗 */
+      if(inp.brush>0&&S.repairT<=0)b.lift-=dt/(0.5*(BRUSH_G[S.robot.bGear]||1));
+      const pr=1-Math.max(0,b.lift),f=pr*arcF.f1,rb=arcF.R0-b.r;
+      const [wx,wz]=toWorld(b.lx0||0,bgF.zA-rb*Math.sin(f));b.x=wx;b.z=wz;b.y=Math.max(b.r,bgF.bh-rb*Math.cos(f));b.vx=b.vz=b.vy=0;
+      if(b.lift<=0){b.lift=0;sfx('pick');}
+      return;}
+    const i=slot++;
+    const c=i%cols,row=Math.floor(i/cols);
+    const lx=(c-(cols-1)/2)*0.045,lz=-L/2+0.035+row*0.045;
+    const [wx,wz]=toWorld(lx,lz);b.x=wx;b.z=wz;b.y=ex+b.r+0.004;b.vx=b.vz=b.vy=0;
+  });
+  /* 場上球的運動 */
+  const fb=balls.filter(b=>b.alive&&b.st==='field');
+  for(const b of fb){
+    if(b.ej>0)b.ej-=dt;
+    const px=b.x;
+    b.x+=b.vx*dt;b.z+=b.vz*dt;
+    if(b.y>b.r+1e-4||b.vy>0){b.vy-=G*dt;b.y+=b.vy*dt;}
+    if(b.y<b.r){b.y=b.r;b.vy=Math.abs(b.vy)>0.25?-b.vy*0.35:0;}
+    const onFloor=b.y<=b.r+1e-3;
+    if(onFloor){const k=Math.exp(-1.1*dt);b.vx*=k;b.vz*=k;if(Math.hypot(b.vx,b.vz)<0.004){b.vx=b.vz=0;}}
+    /* [FIX 4] 圍牆：逐根木棒碰撞，球會陷進兩根木棒之間 */
+    b.wall=null;
+    if(!b.over)for(const q of RODS){   /* [FIX 18] 飛越圍牆中的球不再跟木棒碰撞 */
+      const dxr=b.x-q[0],dzr=b.z-q[1];if(Math.abs(dxr)>0.07||Math.abs(dzr)>0.07)continue;
+      let d=Math.hypot(dxr,dzr);const md=b.r+WALL_R;
+      if(d<md&&d>1e-7){const nx=dxr/d,nz=dzr/d;b.x=q[0]+nx*md;b.z=q[1]+nz*md;b.wall=[nx,nz];const vn=b.vx*nx+b.vz*nz;if(vn<0){b.vx-=1.5*vn*nx;b.vz-=1.5*vn*nz;}}
+    }
+    containBall(b);
+    /* 木柱 */
+    for(const p of POSTS){
+      let nx=b.x-p[0],nz=b.z-p[1];const d=Math.hypot(nx,nz);const md=b.r+POST_R;
+      if(d<md&&d>1e-7){nx/=d;nz/=d;b.x=p[0]+nx*md;b.z=p[1]+nz*md;const vn=b.vx*nx+b.vz*nz;if(vn<0){b.vx-=1.6*vn*nx;b.vz-=1.6*vn*nz;}}
+    }
+    /* 機器人推球 */
+    if(!b.over&&(b.ej<=0||b.y<ex)){
+      const [lx,lz]=toLocal(b.x,b.z);
+      if(b.ej>0&&lz< -L/2+0.01){} else {
+      const cx=clamp(lx,-W/2,W/2),cz=clamp(lz,-L/2,L/2);let nx=lx-cx,nz=lz-cz;let d=Math.hypot(nx,nz);
+      if(d<b.r&&b.y<0.09){
+        let pen;
+        if(d<1e-6){const exx=W/2-Math.abs(lx),ezz=L/2-Math.abs(lz);if(exx<ezz){nx=Math.sign(lx)||1;nz=0;pen=exx+b.r;}else{nx=0;nz=Math.sign(lz)||1;pen=ezz+b.r;}}
+        else{nx/=d;nz/=d;pen=b.r-d;}
+        const c=Math.cos(R.th),s=Math.sin(R.th);const wx=nx*c+nz*s,wz=-nx*s+nz*c;
+        b.x+=wx*pen;b.z+=wz*pen;
+        const pv=robotPointVel(b.x,b.z);const vr=(b.vx-pv[0])*wx+(b.vz-pv[1])*wz;
+        /* [FIX 18] 球被車子擠在圍牆上：車速快時球會被擠得彈起來；彈得比圍牆（9 cm）高就飛出場外 */
+        if(b.wall&&b.y<=b.r+0.003&&S.repairT<=0){const tow=-(pv[0]*b.wall[0]+pv[1]*b.wall[1]);
+          if(tow>0.15){const vy=0.5+2.6*tow;b.vy=vy;b.y=b.r+0.004;
+            if(vy*vy/(2*G)>ROD_H+0.004){b.over=true;const vh=0.25+0.5*tow;b.vx=-b.wall[0]*vh;b.vz=-b.wall[1]*vh;}
+            else{b.vx=b.wall[0]*0.15;b.vz=b.wall[1]*0.15;}
+            continue;}}
+        /* [FIX 13] 球碰到車頭（含車頭兩角）：不再被彈飛，而是貼著車頭被掃片往中間帶，
+           原地轉彎或斜著靠近時也吃得到球。舊版車角一轉就把球打飛。 */
+        if(lz>L/2-b.r*0.8&&(mech==='scoop'||brushWorks)){
+          const half=swc/2;
+          b.vx=pv[0];b.vz=pv[1];
+          if(Math.abs(lx)>half*0.6){const k=0.35*Math.sign(lx);b.vx-=k*c;b.vz-=-k*s;}
+        }else if(vr<0){b.vx-=1.3*vr*wx;b.vz-=1.3*vr*wz;}
+      }}
+    }
+    /* 擋板：高度不夠就彈回 */
+    const crossing=(px<ZONE.x0-0.006)!==(b.x<ZONE.x0-0.006)||(Math.abs(b.x-ZONE.x0)<b.r+0.006);
+    if(crossing&&b.z>ZONE.z0-0.002&&b.z<ZONE.z1+0.002&&b.y-b.r<S.baf){
+      const side=px<ZONE.x0?-1:1;
+      b.x=ZONE.x0+side*(b.r+0.0065);b.vx=-b.vx*0.4;
+      if(side<0&&!b.bounced&&S.phase==='run'){b.bounced=true;S.stats.bounce++;}
+    }
+    b.inZone=b.x>ZONE.x0+0.006&&b.z>ZONE.z0&&b.z<ZONE.z1;
+  }
+  /* 球與球 */
+  for(let i=0;i<fb.length;i++)for(let j=i+1;j<fb.length;j++){
+    const a=fb[i],c=fb[j];let nx=c.x-a.x,nz=c.z-a.z;const d=Math.hypot(nx,nz);const md=a.r+c.r;
+    if(d<md&&d>1e-7&&Math.abs(a.y-c.y)<md){nx/=d;nz/=d;const ov=(md-d)/2;a.x-=nx*ov;a.z-=nz*ov;c.x+=nx*ov;c.z+=nz*ov;
+      const ma=a.big?3:1,mc=c.big?3:1;const rv=(c.vx-a.vx)*nx+(c.vz-a.vz)*nz;
+      if(rv<0){const j2=-(1.6)*rv/(1/ma+1/mc);a.vx-=j2*nx/ma;a.vz-=j2*nz/ma;c.vx+=j2*nx/mc;c.vz+=j2*nz/mc;}}
+  }
+}
+
+/* ---------- 視角 ---------- */
+const orbit={th:0,ph:0.85,r:2.3,tx:0.05,tz:0};
+function orbitDefault(){
+  const portrait=innerHeight>innerWidth*1.1;
+  orbit.tx=0.05;orbit.tz=0;
+  if(EV==='three'){   /* 三分：從選手這側看向籃框 */
+    const asp3=Math.max(0.3,(stage.clientWidth||innerWidth)/(stage.clientHeight||innerHeight));const hf3=Math.atan(Math.tan(22.5*Math.PI/180)*asp3);
+    orbit.tx=0;orbit.tz=0.56;orbit.th=Math.PI;
+    if(portrait){orbit.ph=0.62;orbit.r=Math.max(2.0,0.5/Math.tan(hf3));}else{orbit.ph=0.88;orbit.r=Math.max(1.55,0.62/Math.tan(hf3));}
+    return;
+  }
+  /* 依畫面比例拉遠，確保場地寬度放得下 */
+  const asp=Math.max(0.3,(stage.clientWidth||innerWidth)/(stage.clientHeight||innerHeight));
+  const hf=Math.atan(Math.tan(22.5*Math.PI/180)*asp);
+  if(portrait){orbit.th=-Math.PI/2;orbit.ph=0.42;orbit.r=Math.max(3.1,0.82/Math.tan(hf));}
+  else{orbit.th=0;orbit.ph=0.85;orbit.r=Math.max(2.35,1.25/Math.tan(hf));}
+}
+orbitDefault();
+const CAMN={orbit:'俯瞰',follow:'追尾',pilot:'操作手'};
+function cycleCam(){const o=['orbit','follow','pilot'];S.camMode=o[(o.indexOf(S.camMode)+1)%3];document.getElementById('bCam').textContent='視角：'+CAMN[S.camMode];}
+const camPos=new THREE.Vector3(),camLook=new THREE.Vector3();
+function updateCam(dt){
+  let p,l;
+  if(S.camMode==='orbit'){
+    p=new THREE.Vector3(orbit.tx+orbit.r*Math.sin(orbit.ph)*Math.sin(orbit.th),orbit.r*Math.cos(orbit.ph),orbit.tz+orbit.r*Math.sin(orbit.ph)*Math.cos(orbit.th));
+    l=new THREE.Vector3(orbit.tx,0,orbit.tz);camPos.copy(p);camLook.copy(l);
+  }else if(S.camMode==='follow'){
+    const P=EV==='three'?TPR:R;const f=[Math.sin(P.th),Math.cos(P.th)];
+    p=new THREE.Vector3(P.x-f[0]*0.55,0.42,P.z-f[1]*0.55);l=new THREE.Vector3(P.x+f[0]*0.25,0.02,P.z+f[1]*0.25);
+    const k=1-Math.exp(-6*dt);camPos.lerp(p,k);camLook.lerp(l,k);
+  }else{
+    if(EV==='three'){p=new THREE.Vector3(0.25,0.5,-0.6);l=new THREE.Vector3(0,0.05,0.65);}else{p=new THREE.Vector3(-1.45,1.05,0.55);l=new THREE.Vector3(0.05,0,0);}camPos.copy(p);camLook.copy(l);
+  }
+  camera.position.copy(camPos);camera.lookAt(camLook);
+}
+/* 拖曳旋轉、縮放、雙擊重設 */
+const ptrs=new Map();let pinch0=0,dragBall=null;
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),floorPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function pickFloor(e){const rc=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);ray.setFromCamera(ndc,camera);const v=new THREE.Vector3();return ray.ray.intersectPlane(floorPlane,v)?v:null;}
+function pickBall(e){const rc=renderer.domElement.getBoundingClientRect();ndc.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(balls.filter(b=>b.alive).map(b=>b.mesh));if(!hits.length)return null;return balls.find(b=>b.mesh===hits[0].object);}
+const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture(e.pointerId);
+  if(S.editing&&ptrs.size===1){const b=pickBall(e);if(b){dragBall=b;selectBall(b.id);return;}}
+  if(ptrs.size===2){const a=[...ptrs.values()];pinch0=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}
+});
+cv.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);if(!p)return;
+  if(dragBall){const v=pickFloor(e);if(v){moveBallTo(dragBall,v.x,v.z);}return;}
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===1&&S.camMode==='orbit'){orbit.th-=dx*0.006;orbit.ph=clamp(orbit.ph-dy*0.005,0.08,1.45);}
+  else if(ptrs.size===2){const a=[...ptrs.values()];const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch0>0){orbit.r=clamp(orbit.r*pinch0/d,0.8,5);}pinch0=d;}
+});
+const pEnd=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch0=0;if(dragBall){dragBall=null;saveLayoutFromBalls();}};
+cv.addEventListener('pointerup',pEnd);cv.addEventListener('pointercancel',pEnd);
+cv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=clamp(orbit.r*(e.deltaY>0?1.1:0.9),0.8,5);},{passive:false});
+cv.addEventListener('dblclick',()=>{orbitDefault();S.camMode='orbit';document.getElementById('bCam').textContent='視角：俯瞰';});
+
+/* ---------- 場地編輯 ---------- */
+function snap(v){return Math.round(v*200)/200;}
+function moveBallTo(b,x,z){
+  const m=F-WALL_R-b.r;let inField=Math.abs(x)<=F+0.05&&Math.abs(z)<=F+0.05;
+  if(!inField)return;
+  x=clamp(snap(x),-m,m);z=clamp(snap(z),-m,m);
+  for(const p of POSTS){const d=Math.hypot(x-p[0],z-p[1]);if(d<b.r+POST_R){const k=(b.r+POST_R)/Math.max(d,1e-4);x=p[0]+(x-p[0])*k;z=p[1]+(z-p[1])*k;}}
+  b.x=x;b.z=z;b.y=b.r;b.vx=b.vz=0;updateSelTxt();
+}
+function saveLayoutFromBalls(){S.layout=aliveBalls().map(b=>[+b.x.toFixed(3),+b.z.toFixed(3),b.big]);ls.set('qd_layout_'+S.preset,S.layout);updatePresetInfo();}
+function selectBall(id){S.sel=id;document.getElementById('selBox').style.display='block';balls.forEach(b=>b.mesh.material.emissive.setHex(b.id===id?0x2266ff:0));updateSelTxt();}
+function updateSelTxt(){const b=balls[S.sel];if(!b||!b.alive)return;
+  const t=`${b.big?'大球':'小球'}｜距左牆 ${((b.x+F)*100).toFixed(1)} cm、距上牆 ${((b.z+F)*100).toFixed(1)} cm`;
+  document.getElementById('selTxt').textContent=t;const ei=document.getElementById('editInfo');ei.textContent=t;ei.style.display=S.editing?'block':'none';}
+function setEditing(on){
+  S.editing=on;if(on){stopDemo();if(S.phase!=='free')toFree();resetLayout();S.camMode='orbit';}
+  document.getElementById('bEdit').textContent=on?'✔ 完成編輯':'✋ 開始編輯球位置';document.getElementById('bEdit').classList.toggle('on',on);
+  if(!on){S.sel=-1;balls.forEach(b=>b.mesh.material.emissive.setHex(0));document.getElementById('selBox').style.display='none';document.getElementById('editInfo').style.display='none';}
+}
+function addBall(big){
+  if(aliveBalls().length>=MAXB){toast('最多 '+MAXB+' 顆');return;}
+  saveLayoutFromBalls();
+  let x=0,z=-0.15;for(let k=0;k<30;k++){x=(Math.random()-0.5)*1.0;z=(Math.random()-0.5)*1.0;if(validSpot(x,z,0.05,S.layout))break;}
+  S.layout.push([snap(x),snap(z),big?1:0]);ls.set('qd_layout_'+S.preset,S.layout);resetLayout();
+  if(!S.editing)setEditing(true);selectBall(S.layout.length-1);
+}
+function validSpot(x,z,r,list){
+  if(Math.abs(x)>F-0.06||Math.abs(z)>F-0.06)return false;
+  for(const p of POSTS)if(Math.hypot(x-p[0],z-p[1])<0.07)return false;
+  if(x<-0.45&&Math.abs(z)<0.3)return false;     /* 出發區出口留空 */
+  if(x>0.45&&Math.abs(z)<0.25)return false;      /* 集球區前留空 */
+  for(const q of list)if(Math.hypot(x-q[0],z-q[1])<0.12)return false;
+  return true;
+}
+function drawLots(){
+  const cur=S.layout.slice();const keepCorner=document.getElementById('cCorner').checked;
+  const isCorner=p=>Math.abs(p[0])>0.55&&Math.abs(p[1])>0.55;
+  const out=[];const toDraw=[];
+  for(const p of cur){if(keepCorner&&isCorner(p))out.push(p);else toDraw.push(p);}
+  for(const p of toDraw){
+    let x=0,z=0,ok=false;
+    for(let k=0;k<400&&!ok;k++){x=snap((Math.random()*2-1)*0.62);z=snap((Math.random()*2-1)*0.62);ok=validSpot(x,z,0.02,out)&&!(keepCorner&&Math.abs(x)>0.5&&Math.abs(z)>0.5);}
+    out.push([x,z,p[2]]);
+  }
+  return out;
+}
+
+/* ---------- 流程 ---------- */
+function resetRobot(){R.x=-0.875;R.z=0;R.th=Math.PI/2;R.vL=R.vR=R.v=R.w=0;R.held=[];R.capT=0;R.dumpT=0;resetPose3();}
+function resetLayout(list){placeBalls(list||S.layout);resetRobot();}
+function closeGate(){R.gateT=0;}
+function toFree(){closeGate();document.getElementById('tFix').textContent='維修';S.allIn=false;S.phase='free';S.fault=null;S.repairT=0;setMsg('');resetLayout();resetThree();updHUD();}
+function startRun(){
+  if(document.getElementById('mResult').classList.contains('on'))return;
+  if(S.phase==='test'){S.phase='countdown';S.cd=3.2;document.getElementById('tFix').textContent='維修';toast('跳過測試，進入預備');return;}
+  stopDemo();setEditing(false);clearHL();
+  const list=EV==='sweep'&&document.getElementById('cDrawRun').checked?drawLots():S.layout;
+  resetLayout(list);resetThree();
+  S.allIn=false;
+  /* [FIX 6] 規則：上場後先有 20 秒測試機構，接著鳴哨（最後 3 秒為預備，動了算偷跑） */
+  S.phase=document.getElementById('cTest').checked?'test':'countdown';S.tt=20;S.fsHold=false;S.cd=3.2;S.t=0;S.falseStarts=0;S.dq=false;S.doneTime=null;S.fault=null;S.repairT=0;
+  S.stats={postHits:0,bounce:0,repairs:0,repairDenied:0,spill:0,out:0};
+  S.faultAt=S.robot.fault?20+Math.random()*50:1e9;
+  if(innerWidth<1024)panel.classList.add('closed');
+  if(S.phase==='test')toast(EV==='three'?'賽前 20 秒測試：車子不會動，可以試發射馬達（還不能放球）。按 Enter／START／「跳過」可略過':'賽前 20 秒測試：可試掃片、後擋板，車子不會離開出發區。按 Enter／START／「跳過」可略過');
+  else if(EV==='sweep'&&document.getElementById('cDrawRun').checked)toast('🎲 已抽籤擺球');
+}
+function falseStart(){
+  S.falseStarts++;sfx('bad');
+  if(S.falseStarts>=2){S.dq=true;endRun('第二次偷跑：喪失該次競賽資格（0 分）');return;}
+  toast('⚠ 偷跑！第一次警告，重新倒數');resetRobot();S.cd=3.2;
+}
+function requestRepair(){
+  if(S.phase==='test'){startRun();return;}
+  if(S.phase==='run'&&S.allIn){S.doneTime=S.t;endRun('8 顆都在集球區，定點定向拿起機器人，登記秒數。');return;}
+  if(S.phase!=='run'){toast('實測進行中才能申請維修');return;}
+  if(EV==='sweep'&&touchingPost()){S.stats.repairDenied++;toast('✋ 卡在木柱上不能用維修脫困（規則 K-3）');sfx('bad');return;}
+  S.stats.repairs++;S.repairT=3;S.fault=null;R.vL=R.vR=0;
+  toast('🔧 定點定向拿起維修（約 3 秒），時間繼續走');
+}
+function endRun(reason){
+  if(EV==='three'){endRun3(reason);return;}
+  S.phase='end';setMsg('');
+  const al=aliveBalls();const inZ=al.filter(b=>b.st==='field'&&b.inZone);
+  const n=inZ.length;const total=al.length;
+  const pts=inZ.reduce((s,b)=>s+(b.big?S.pts[1]:S.pts[0]),0);const ptsAll=al.reduce((s,b)=>s+(b.big?S.pts[1]:S.pts[0]),0);
+  const ins=inspect();
+  let rows=`<table class="t">`;
+  rows+=`<tr><th>項目</th><th>結果</th></tr>`;
+  if(S.dq){rows+=`<tr><td>判定</td><td class="bad">偷跑兩次，該次 0 分</td></tr>`;}
+  rows+=`<tr><td>集球區內的球</td><td>${S.dq?0:n} / ${total}</td></tr>`;
+  if(S.mode==='time'){
+    rows+=`<tr><td>完成秒數</td><td>${S.doneTime!=null&&!S.dq?S.doneTime.toFixed(2)+' 秒':'未全部收完（以進球數計）'}</td></tr>`;
+    rows+=`<tr><td>原始分數（進球數）</td><td>${S.dq?0:n}</td></tr>`;
+  }else{
+    rows+=`<tr><td>進球分數</td><td>${S.dq?0:pts} / ${ptsAll}</td></tr>`;
+    rows+=`<tr><td>換算（÷總分×45）</td><td>${S.dq?0:(pts/ptsAll*45).toFixed(2)}</td></tr>`;
+  }
+  rows+=`<tr><td>機器人重量</td><td>${Math.round(ins.wt*1000)} g（同分時重者勝）</td></tr>`;
+  rows+=`<tr><td>檢錄</td><td class="${ins.ok?'ok':'bad'}">${ins.ok?'通過':'不通過（實際比賽會被扣分或取消資格）'}</td></tr>`;
+  rows+=`<tr><td>維修次數</td><td>${S.stats.repairs}（被拒 ${S.stats.repairDenied}）</td></tr>`;
+  rows+=`<tr><td>撞木柱</td><td>${S.stats.postHits} 次</td></tr>`;
+  rows+=`<tr><td>撞擋板彈回</td><td>${S.stats.bounce} 顆</td></tr>`;
+  if(S.stats.out)rows+=`<tr><td>出場（不計分、不能撿回）</td><td class="bad">${S.stats.out} 顆</td></tr>`;
+  rows+=`</table>`;
+  const tips=[];
+  if(S.stats.out)tips.push(`有 ${S.stats.out} 顆球出場：車子高速把球擠在圍牆上，球會被擠得彈起來飛出去。靠近圍牆時放慢（F 微調）或從側面把球撥出來。`);
+  if(S.stats.bounce>0)tips.push(S.robot.ex<=S.baf?`出球口 ${(S.robot.ex*100).toFixed(1)} cm 不比擋板 ${(S.baf*100).toFixed(1)} cm 高，球會撞擋板彈回。把出球口調高。`:'倒球時車尾沒貼緊擋板或沒對準集球區，球掉在擋板前。倒車對準後再開後擋板。');
+  if(S.stats.postHits>=4)tips.push('撞木柱次數多：試試微調（F 點動／慢速，或按住 Shift）通過木柱之間，或把車寬縮小。');
+  if(S.stats.spill>0)tips.push('被動鏟斗急轉會掉球，載球時轉彎放慢。');
+  if(S.mode==='time'&&S.doneTime==null&&!S.dq&&n===total&&total>0)tips.push('球都收完了，但沒有拿起機器人登記秒數：收完要馬上按 T／「拿起」。');
+  else if(S.mode==='time'&&S.doneTime==null&&!S.dq)tips.push('沒有在 120 秒內收完：先規劃收球路線，例如同一側的球一趟收完再去倒。');
+  if(!ins.ok)tips.push('檢錄沒過：尺寸要能平放進 30×30 cm 尺寸盒、含造型不超過 900 g、馬達最多 4 顆。');
+  if(S.mode==='time'&&S.doneTime!=null&&!S.dq){
+    const key='qd_best_'+S.preset;const best=ls.get(key,null);
+    if(best==null||S.doneTime<best){ls.set(key,S.doneTime);tips.unshift('🏆 新的最佳紀錄！');}
+  }
+  document.getElementById('resBody').innerHTML=`<p class="small">${reason}</p>`+rows+(tips.length?`<h4>教練提醒</h4><ul>${tips.map(t=>'<li>'+t+'</li>').join('')}</ul>`:'')+
+    `<p class="small">實際比賽的相對分數依全體隊伍排名：第 1 名 100 分，之後每名減 2 分。本表只顯示你這一場的原始成績。</p>`;
+  document.getElementById('mResult').classList.add('on');
+  updBest();sfx('whistle');
+}
+
+/* ---------- 示範（自動駕駛） ---------- */
+const autop={out:null};
+function apDrive(tx,tz,rev,tol,P){
+  P=P||R;const dx=tx-P.x,dz2=tz-P.z,d=Math.hypot(dx,dz2);
+  if(d<(tol||0.015))return {l:0,r:0,done:true};
+  let ht=Math.atan2(dx,dz2);if(rev)ht=wrap(ht+Math.PI);
+  const err=wrap(ht-P.th);
+  const turn=clamp(err*2.2,-1,1)*0.6;
+  let fwd=Math.abs(err)<0.3?clamp(d*4,0.25,0.75):0;if(rev)fwd=-fwd;
+  return {l:fwd-turn,r:fwd+turn,done:false};
+}
+function apFace(a,P){P=P||R;const err=wrap(a-P.th);if(Math.abs(err)<0.03)return {l:0,r:0,done:true};const t=clamp(err*2,-1,1)*0.55;const m=Math.max(0.18,Math.abs(t))*Math.sign(t);return {l:-m,r:m,done:false};}
+function runDemo(dt){
+  const D=S.demo;if(!D)return null;
+  if(D.i>=D.steps.length){captionOff();S.demo=null;return null;}
+  const st=D.steps[D.i];D.t+=dt;let out={l:0,r:0,brush:(EV==='sweep'&&S.brushOn)?1:0,door:0},done=false;
+  const P=EV==='three'?TPR:R;
+  if(st.say&&!D.said){caption(st.say);D.said=true;}
+  if(st.go){const g=st.go==='dock'?[F-WALL_R-LT()/2-0.004,0]:st.go;const o=apDrive(g[0],g[1],st.rev,st.tol,P);out.l=o.l;out.r=o.r;done=o.done||D.t>(st.tmax||12);}
+  else if(st.face!=null){const o=apFace(st.face,P);out.l=o.l;out.r=o.r;done=o.done||D.t>6;}
+  else if(st.aim!=null){const o=apFace(aimAngle(st.aim),P);out.l=o.l;out.r=o.r;done=(o.done&&Math.abs(TPR.w)<0.05)||D.t>6;}
+  else if(st.refill){if(st.refill!=='empty'||!heldBalls3().length)refill3();done=true;}
+  else if(st.fire){if(D.fs==null){D.fs=tpStats.shots;S.demoPow=solvePow();}out.brush=1;done=tpStats.shots>D.fs||D.t>4;if(done)D.fs=null;}
+  else if(st.dump){out.door=R.gateT<1?1:0;out.brush=1;done=D.t>st.dump;}
+  else if(st.close){out.door=-1;done=D.t>st.close;}
+  else if(st.wait){done=D.t>st.wait;}
+  else if(st.fn){st.fn();done=true;}
+  else done=true;
+  if(done){D.i++;D.t=0;D.said=false;}
+  return out;
+}
+function stopDemo(){S.demoPow=null;if(S.demo){S.demo=null;captionOff();}}
+const E=Math.PI/2,W_=-Math.PI/2,N=Math.PI,Sth=0;
+const DEMO_COLLECT=[
+  {say:'從出發區開出去，沿著左邊往上走。',go:[-0.545,0]},
+  {face:N},
+  {say:'掃片順路把左上角的球收上車。',go:[-0.545,-0.52]},
+  {say:'轉向右邊，貼著上牆開。',face:E},{go:[-0.3,-0.545]},
+  {say:'貼著上牆往右開，順路收右上角的球；車身別擦到木柱間的球。',go:[0.5,-0.545]},
+  {say:'木柱間的球比較難收：車子在那裡原地轉彎，車角會撞到球或木柱。可以試試把車改小，或規劃不用原地轉彎的路線。',wait:3.5}
+];
+const DEMO_DUMP=[
+  {say:'開到集球區前面。',face:E},{go:[0.5,-0.53]},{face:Sth},{go:[0.5,0]},
+  {say:'車尾對著擋板：車頭轉向左邊。',face:W_},
+  {say:'倒車貼近擋板，車尾對準集球區。',go:'dock',rev:true,tol:0.012},
+  {say:'按住後門＋把門打開，滾刷往內轉把球推出去：出球口比擋板高，球就會越過擋板落進集球區。',dump:2.6},
+  {say:'倒完按住後門－把門關上。',close:0.9},
+  {say:'集球區內的球才算分；彈回場內的球不算。',wait:2}
+];
+const DEMO_FULL=[...DEMO_COLLECT.slice(0,-1),...DEMO_DUMP];
+function preloadDump(){
+  /* 示範倒球：先把上方三顆球放上車，車子停在右上方 */
+  R.x=0.3;R.z=-0.52;R.th=E;
+  const picks=aliveBalls().filter(b=>b.z<-0.3).slice(0,3);
+  for(const b of picks){b.st='held';R.held.push(b);}
+}
+function startDemo(steps,pre){stopDemo();if(S.phase!=='free')toFree();setEditing(false);resetLayout();resetThree();if(pre)pre();S.demo={steps:steps.map(s=>Object.assign({},s)),i:0,t:0,said:false};}
+
+/* ---------- 規則卡 ---------- */
+const CARDS_S=[
+  {t:'1. 場地總覽',b:'場地 140×140 cm，四周用圓木棒圍起來。左邊中間是 35×35 cm 的出發區，右邊中間是 25×25 cm 的集球區。場中有 8 根木柱排在 35 cm 格線上，球共 8 顆：4 顆在角落、4 顆在場中木柱之間。',hl(){HL.field.visible=true;HL.start.visible=true;HL.zone.visible=true;postMat.emissive.setHex(0x553300);}},
+  {t:'2. 出發與偷跑',b:'機器人要平放在出發區，裁判鳴哨才能動。鳴哨前就動算偷跑：第一次警告，第二次喪失該次競賽資格（0 分）。賽前有 20 秒可以測試機構。',hl(){HL.start.visible=true;}},
+  {t:'3. 收球：掃片',b:'清道達人可以用掃球的方式集球，機構不可用鐵勾。掃片越寬越好收，但車子含造型要在 30×30 cm 內。出球口越高，掃片要把球抬得越高，收球就會慢一點。',hl(){postMat.emissive.setHex(0x553300);},demo:()=>DEMO_COLLECT},
+  {t:'4. 倒球過擋板',b:'集球區前有 4 cm 擋板。車尾對準集球區、倒車靠上擋板，打開後擋板讓球滾出。出球口要比擋板高，球才越得過去；太低就會撞擋板彈回場內。可以到「機器人」把出球口調到比擋板低，看看會發生什麼事。',hl(){HL.zone.visible=true;baffle.material.emissive.setHex(0x1d4ed8);},demo:()=>DEMO_DUMP,pre:preloadDump},
+  {t:'5. 計分與計秒',b:'時間到時，留在集球區內的球才算分；滾出集球區或場地的球不算。8 顆全部收完、把機器人定點定向拿起來，就登記秒數。都收完時比秒數，少的贏；秒數也一樣，比機器人重量，重的贏。',hl(){HL.zone.visible=true;}},
+  {t:'6. 維修規定',b:'機構不動、翻覆、馬達空轉時，可以向裁判申請，在原地按原方向拿起來修，時間繼續走。修的時候車上的球可以一起放回去。卡在場中木柱上不能用維修的方式脫困。',hl(){postMat.emissive.setHex(0x553300);}},
+  {t:'7. 機器人檢錄',b:'含造型長、寬都要在 30 cm 內，量的時候掃片和後擋板可以收起來，所以跑場時展開可以超過 30 cm；要能平放進尺寸盒；含造型不超過 900 g；最多 4 顆馬達、2 組電池盒；機構本體用密集板和冰棒棍現場製作。',hl(){sizeBox.visible=true;HL.start.visible=true;}},
+  {t:'8. 完整示範',b:'從出發開始，沿上牆收兩個角落的球，再倒進集球區。',hl(){HL.zone.visible=true;},demo:()=>DEMO_FULL}
+];
+let curCard=-1;
+function cards(){return EV==='three'?CARDS_3:CARDS_S;}
+function quiz(){return EV==='three'?QUIZ_3:QUIZ_S;}
+function renderCards(){
+  const box=document.getElementById('cards');box.innerHTML='';
+  cards().forEach((c,i)=>{const d=document.createElement('div');d.className='card'+(i===curCard?' on':'');d.innerHTML=`<b>${c.t}</b>${c.demo?' <span class="small">▶ 有示範</span>':''}<div class="body">${c.b}</div>`;
+    d.onclick=()=>openCard(i);box.appendChild(d);});
+}
+function openCard(i){const C=cards();curCard=i;renderCards();clearHL();C[i].hl();if(C[i].demo){startDemo(C[i].demo(),C[i].pre);}else{stopDemo();}
+  if(innerWidth<1024&&C[i].demo)panel.classList.add('closed');}
+document.getElementById('bReplay').onclick=()=>{if(curCard>=0)openCard(curCard);};
+document.getElementById('bStop').onclick=stopDemo;
+
+/* 小測驗 */
+const QUIZ_S=[
+  {q:'清道達人一場最多幾秒？',o:['60 秒','90 秒','120 秒','180 秒'],a:2,e:'規則 K-2：時間限制最多 120 秒。'},
+  {q:'比賽中申請維修，計時會怎樣？',o:['暫停計時','繼續走、不停止','扣 10 秒','重新開始'],a:1,e:'定點定向拿起維修，時間繼續不停止。'},
+  {q:'機器人卡在場中木柱上，可以申請維修脫困嗎？',o:['可以','不可以','可以但扣分','只有第一次可以'],a:1,e:'規則明訂：卡住場中木棍不可用維修方式脫離。'},
+  {q:'球放進集球區後又滾出來，算分嗎？',o:['算','不算','算一半','裁判決定'],a:1,e:'時間終止時仍在集球區內的球才計分。'},
+  {q:'兩隊都收完 8 顆，怎麼比？',o:['比重量輕的贏','秒數少的贏，再同比重量重的贏','抽籤','比造型'],a:1,e:'滿分時比秒數，秒數相同再比機器人總重量，重者贏。'},
+  {q:'第二次偷跑會怎樣？',o:['再警告一次','扣 1 分','該次 0 分','重新比一次'],a:2,e:'第一次警告，第二次喪失該次競賽資格（0 分）。'},
+  {q:'球被撞飛出場外怎麼辦？',o:['不列入計分，也不能撿回場內','隊友可以撿回原位','裁判放回場中央','可以申請維修把球放回'],a:0,e:'規則 K-3：球滾出場地外不列入計分；規則沒有讓人撿回的規定。車子不要高速把球擠在圍牆上。'},
+  {q:'清道達人作品含造型的尺寸限制？',o:['22×22 cm','25×25 cm','30×30 cm','35×35 cm'],a:2,e:'長、寬都在 30 cm 內，高度不限；22×22 是三分高手。'},
+  {q:'遙控組作品含造型最重多少？',o:['600 g','750 g','900 g','1200 g'],a:2,e:'規則 G-1-2：成品含造型不可超過 900 公克。'}
+];
+function renderQuiz(){
+  const box=document.getElementById('quiz');box.innerHTML='';let score=0,ans=0;
+  const QUIZ=quiz();QUIZ.forEach((q,i)=>{const d=document.createElement('div');d.className='card';d.style.cursor='default';
+    d.innerHTML=`<b>${i+1}. ${q.q}</b><div class="qa"></div><div class="small qe"></div>`;
+    const qa=d.querySelector('.qa');
+    q.o.forEach((o,j)=>{const b=document.createElement('button');b.className='btn qopt';b.textContent=o;b.onclick=()=>{
+      if(d.dataset.done)return;d.dataset.done=1;ans++;if(j===q.a)score++;
+      b.classList.add(j===q.a?'on':'red');if(j!==q.a)qa.children[q.a].classList.add('on');
+      d.querySelector('.qe').innerHTML=(j===q.a?'<span class="ok">答對了！</span> ':'<span class="bad">再想想。</span> ')+q.e;
+      if(ans===QUIZ.length)toast(`測驗完成：${score} / ${QUIZ.length}`);};qa.appendChild(b);});
+    box.appendChild(d);});
+}
+
+/* ---------- UI ---------- */
+const panel=document.getElementById('panel');
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.t));
+  if(b.dataset.t!=='field'&&S.editing)setEditing(false);
+});
+document.getElementById('fab').onclick=()=>panel.classList.toggle('closed');
+function bindRange(id,vid,get,set,fmt){const r=document.getElementById(id),v=document.getElementById(vid);r.value=get();v.textContent=fmt(get());
+  r.oninput=()=>{set(+r.value);v.textContent=fmt(+r.value);};}
+function cm(x){return x.toFixed(x%1?1:0)+' cm';}
+/* 場地 */
+const pSel=document.getElementById('preset');
+function refreshPresetOptions(){
+  pSel.innerHTML='';for(const k in PRESETS){const o=document.createElement('option');o.value=k;o.textContent=PRESETS[k].name;pSel.appendChild(o);}
+  const cu=ls.get('qd_customs',{});for(const k in cu){const o=document.createElement('option');o.value='c:'+k;o.textContent='自訂：'+k;pSel.appendChild(o);}
+  pSel.value=S.preset;
+}
+function presetObj(k){if(k.startsWith('c:')){return ls.get('qd_customs',{})[k.slice(2)];}return PRESETS[k];}
+function loadPreset(k){
+  const p=presetObj(k);if(!p)return;S.preset=k;
+  if(p.geo){Object.assign(S.geo,p.geo);syncGeoUI();applyGeo();}
+  S.mode=p.mode;S.ds=p.ds/100;S.db=p.db/100;S.pts=p.pts.slice();setBaffle(p.baf/100);
+  S.layout=ls.get('qd_layout_'+k,null)||p.balls.map(b=>b.slice());
+  syncFieldUI();setEditing(false);toFree();updBest();
+}
+function syncFieldUI(){
+  document.getElementById('mode').value=S.mode;document.getElementById('pts').value=S.pts.join(',');
+  bindRange('rS','vS',()=>S.ds*100,v=>{S.ds=v/100;resizeBalls();},cm);
+  bindRange('rB','vB',()=>S.db*100,v=>{S.db=v/100;resizeBalls();},cm);
+  bindRange('rBaf','vBaf',()=>S.baf*100,v=>{setBaffle(v/100);updInspect();},cm);
+  updatePresetInfo();
+}
+function applyGeo(){
+  const g=S.geo;g.postD=g.rodD;WALL_R=g.rodD/200;ROD_GAP=g.gap/100;POST_R=WALL_R;
+  buildRods();buildPosts();ls.set('qd_geo',g);
+  const sk=sinkDepth(S.ds/2);
+  document.getElementById('geoInfo').innerHTML=(sk==null?'<span class="bad">⚠ 空隙不小於乒乓球直徑，球會從縫隙漏出場外（不計分）。</span>':`球靠牆時最多陷進縫裡約 ${(sk*100).toFixed(1)} cm。`)+
+    `<br>兩根場中木柱之間的淨空：${(35-g.postD).toFixed(1)} cm（車寬 ${(S.robot.W*100).toFixed(0)} cm）。`;
+}
+function syncGeoUI(){
+  bindRange('rRod','vRod',()=>S.geo.rodD,v=>{S.geo.rodD=v;applyGeo();},cm);
+  bindRange('rGap','vGap',()=>S.geo.gap,v=>{S.geo.gap=v;applyGeo();},cm);
+}
+function resizeBalls(){balls.forEach(b=>{if(!b.alive)return;b.r=ballR(b.big);b.y=Math.max(b.y,b.r);b.mesh.scale.setScalar(b.r);});}
+function updatePresetInfo(){
+  const p=presetObj(S.preset);const n=S.layout.length,nb=S.layout.filter(x=>x[2]).length;
+  const tot=S.layout.reduce((s,x)=>s+(x[2]?S.pts[1]:S.pts[0]),0);
+  document.getElementById('presetInfo').innerHTML=(p&&p.info?p.info+'<br>':'')+`目前：${n} 顆（大球 ${nb}）${S.mode==='points'?`，總分 ${tot}`:''}；擋板 ${(S.baf*100).toFixed(1)} cm。`;
+}
+pSel.onchange=()=>loadPreset(pSel.value);
+document.getElementById('mode').onchange=e=>{S.mode=e.target.value;updatePresetInfo();updHUD();};
+document.getElementById('pts').onchange=e=>{const a=e.target.value.split(/[,，]/).map(Number);if(a.length===2&&a.every(x=>x>0)){S.pts=a;updatePresetInfo();}};
+document.getElementById('bEdit').onclick=()=>setEditing(!S.editing);
+document.getElementById('bSmall').onclick=()=>{const b=balls[S.sel];if(!b)return;b.big=0;b.r=ballR(0);b.y=b.r;b.mesh.scale.setScalar(b.r);b.mesh.material.color.setHex(0xff8a1f);saveLayoutFromBalls();updateSelTxt();};
+document.getElementById('bBig').onclick=()=>{const b=balls[S.sel];if(!b)return;b.big=1;b.r=ballR(1);b.y=b.r;b.mesh.scale.setScalar(b.r);b.mesh.material.color.setHex(0xfacc15);saveLayoutFromBalls();updateSelTxt();};
+document.getElementById('bDel').onclick=()=>{const b=balls[S.sel];if(!b)return;b.alive=false;b.mesh.visible=false;saveLayoutFromBalls();resetLayout();setEditing(true);S.sel=-1;document.getElementById('selBox').style.display='none';};
+document.getElementById('bAddS').onclick=()=>addBall(0);
+document.getElementById('bAddB').onclick=()=>addBall(1);
+document.getElementById('bDraw').onclick=()=>{stopDemo();if(S.phase!=='free')toFree();S.layout=drawLots();ls.set('qd_layout_'+S.preset,S.layout);resetLayout();updatePresetInfo();toast('🎲 抽籤完成');};
+document.getElementById('bRestore').onclick=()=>{const p=presetObj(S.preset);if(!p)return;try{localStorage.removeItem('qd_layout_'+S.preset);}catch(e){}loadPreset(S.preset);toast('已恢復預設');};
+function curDesign(){return {name:'',geo:Object.assign({},S.geo),mode:S.mode,baf:+(S.baf*100).toFixed(1),ds:+(S.ds*100).toFixed(1),db:+(S.db*100).toFixed(1),pts:S.pts,balls:S.layout,info:''};}
+document.getElementById('bSave').onclick=()=>{
+  const name=document.getElementById('custName').value.trim();if(!name){toast('請先在上方輸入自訂場地名稱');return;}
+  const cu=ls.get('qd_customs',{});const d=curDesign();d.name=name;d.info='自訂場地';cu[name]=d;ls.set('qd_customs',cu);
+  S.preset='c:'+name;refreshPresetOptions();toast('已存成「'+name+'」');};
+document.getElementById('bExport').onclick=()=>{
+  const code='QD1:'+btoa(unescape(encodeURIComponent(JSON.stringify(curDesign()))));
+  const ta=document.getElementById('code');ta.value=code;ta.select();
+  try{navigator.clipboard.writeText(code).then(()=>toast('分享碼已複製'),()=>toast('請手動複製下方分享碼'));}catch(e){toast('請手動複製下方分享碼');}};
+document.getElementById('bImport').onclick=()=>{
+  try{const s=document.getElementById('code').value.trim();if(!s.startsWith('QD1:'))throw 0;
+    const d=JSON.parse(decodeURIComponent(escape(atob(s.slice(4)))));
+    const name='匯入 '+new Date().toLocaleString('zh-TW',{hour12:false}).slice(0,16);d.name=name;d.info='由分享碼匯入';
+    const cu=ls.get('qd_customs',{});cu[name]=d;ls.set('qd_customs',cu);S.preset='c:'+name;refreshPresetOptions();loadPreset(S.preset);toast('匯入成功');
+  }catch(e){toast('分享碼格式不正確');}};
+/* 機器人 */
+function syncRobotUI(){
+  const r=S.robot;
+  bindRange('rL','vL',()=>r.L*100,v=>{r.L=v/100;buildRobot();updInspect();},cm);
+  bindRange('rSO','vSO',()=>(r.so||0)*100,v=>{r.so=v/100;buildRobot();updInspect();},cm);
+  bindRange('rW','vW',()=>r.W*100,v=>{r.W=v/100;if(r.sw>r.W){r.sw=r.W;document.getElementById('rSW').value=r.sw*100;document.getElementById('vSW').textContent=cm(r.sw*100);}buildRobot();updInspect();},cm);
+  bindRange('rBH','vBH',()=>(r.bh||0.10)*100,v=>{r.bh=v/100;buildRobot();updInspect();},cm);
+  bindRange('rSW','vSW',()=>r.sw*100,v=>{r.sw=Math.min(v/100,r.W);buildRobot();updInspect();},cm);
+  bindRange('rEx','vEx',()=>r.ex*100,v=>{r.ex=v/100;buildRobot();updInspect();},cm);
+  bindRange('rWt','vWt',()=>r.wt,v=>{r.wt=v;updInspect();},v=>v+' g');
+  bindRange('rGE','vGE',()=>r.ge||0,v=>{r.ge=v;saveRobot();},v=>(v>0?'+':'')+v+'%');
+  document.getElementById('fine').value=r.fine||'normal';document.getElementById('bGear').value=r.bGear||'S1';document.getElementById('dGear').value=r.dGear||'S4';
+  document.getElementById('mech').value=r.mech;document.getElementById('gear').value=r.gear;document.getElementById('ctl').value=r.ctl;document.getElementById('dig').value=r.digital===false?'0':'1';document.getElementById('cFault').checked=r.fault;
+}
+document.getElementById('mech').onchange=e=>{S.robot.mech=e.target.value;buildRobot();updInspect();saveRobot();};
+document.getElementById('bGear').onchange=e=>{S.robot.bGear=e.target.value;saveRobot();};
+document.getElementById('dGear').onchange=e=>{S.robot.dGear=e.target.value;saveRobot();};
+document.getElementById('fine').onchange=e=>{S.robot.fine=e.target.value;saveRobot();};
+document.getElementById('gear').onchange=e=>{if(EV==='three'){S.three.gear=e.target.value;save3();}else S.robot.gear=e.target.value;updInspect();saveRobot();};
+document.getElementById('ctl').onchange=e=>{S.robot.ctl=e.target.value;updCtlTags();saveRobot();};
+document.getElementById('cFault').onchange=e=>{S.robot.fault=e.target.checked;saveRobot();};
+document.getElementById('dig').onchange=e=>{S.robot.digital=e.target.value==='1';saveRobot();};
+function updCtlTags(){const t=S.robot.ctl==='tank';document.getElementById('tagL').textContent=t?'左輪 ↑前進 ↓後退':'油門（前後）';document.getElementById('tagR').textContent=t?'右輪 ↑前進 ↓後退':'轉向（左右）';}
+function saveRobot(){ls.set('qd_robot2',S.robot);}
+function updInspect(){
+  saveRobot();if(EV==='three'){updInspect3();return;}if(document.getElementById('geoInfo').innerHTML)applyGeo();
+  const i=inspect(),r=S.robot,g=GEAR[r.gear];
+  const exOk=r.ex>S.baf;
+  document.getElementById('inspect').innerHTML=`<table class="t">
+  <tr><td>收起尺寸（檢錄）</td><td class="${i.sizeOk?'ok':'bad'}">${(r.L*100).toFixed(0)}×${(r.W*100).toFixed(0)} cm ${i.sizeOk?'✔':'✘ 超過 30×30，放不進尺寸盒'}</td></tr>
+  <tr><td>展開長度（跑場）</td><td>${(LT()*100).toFixed(1)} cm（掃片伸出 ${((r.so||0)*100).toFixed(1)} cm）</td></tr>
+  <tr><td>重量（估）</td><td class="${i.wOk?'ok':'bad'}">${Math.round(i.wt*1000)} g ${i.wOk?'✔':'✘ 超過 900 g'}</td></tr>
+  <tr><td>馬達</td><td class="${i.mOk?'ok':'bad'}">${motors()} 顆（兩輪、${r.mech==='comb'?'梳齒門':'後擋板'}${r.mech==='brush'?'、滾刷':''}）</td></tr>
+  ${r.mech==='brush'?(()=>{const g=brushGeo(),big=S.db,sm=S.ds,uOk=big<=g.under-0.004,tOk=g.tip<=sm*0.75;return `<tr><td>滾刷軸下空隙</td><td class="${uOk?'ok':'bad'}">${(g.under*100).toFixed(1)} cm ${uOk?'≥':'＜'} 大球 ${(big*100).toFixed(0)} cm ${uOk?'✔ 過得去':'✘ 大球卡在刷子前面'}</td></tr>
+  <tr><td>刷片尖離地</td><td class="${tOk?'ok':'bad'}">${(g.tip*100).toFixed(1)} cm ${tOk?'✔ 刷得到':'✘ 刷不到'} 小球 ${(sm*100).toFixed(0)} cm</td></tr>`;})():''}
+  <tr><td>車上容量</td><td>${capacity()} 顆小球（大球佔 2 格）</td></tr>
+  <tr><td>出球口 vs 擋板</td><td class="${exOk?'ok':'warn'}">${(r.ex*100).toFixed(1)} cm ${exOk?'＞':'≦'} ${(S.baf*100).toFixed(1)} cm ${exOk?'✔':'⚠ 球會撞擋板彈回'}</td></tr>
+  <tr><td>驅動輪齒輪盒</td><td>${g.n}：最高 ${(g.v*100).toFixed(0)} cm/s，起步 ${(g.f/i.wt).toFixed(1)} m/s²</td></tr></table>
+  <p class="small">重量是依車子大小粗估，加上你設定的配重；實際請用秤量。配重多，同分比序較有利，但起步會變慢。</p>`;
+}
+/* 實測 */
+document.getElementById('bStart').onclick=startRun;
+document.getElementById('bFree').onclick=()=>{stopDemo();toFree();toast('回到自由練習');};
+document.getElementById('bResOk').onclick=()=>{document.getElementById('mResult').classList.remove('on');toFree();};
+document.getElementById('bResAgain').onclick=()=>{document.getElementById('mResult').classList.remove('on');startRun();};
+function updBest(){if(EV==='three'){const b=ls.get('pt3_best',null);document.getElementById('best').textContent=b?`三分高手：${b.n} / 6 格${b.t!=null?'，'+b.t.toFixed(2)+' 秒':''}`:'尚無紀錄';return;}const b=ls.get('qd_best_'+S.preset,null);document.getElementById('best').textContent=b!=null?`${presetObj(S.preset).name}：${b.toFixed(2)} 秒`:'尚無紀錄（收完全部球才會記錄秒數）';}
+/* 其他按鈕 */
+document.getElementById('bHelp').onclick=()=>document.getElementById('mHelp').classList.add('on');
+document.getElementById('bHelpOk').onclick=()=>document.getElementById('mHelp').classList.remove('on');
+document.getElementById('bCam').onclick=cycleCam;
+document.getElementById('bReset').onclick=()=>{orbitDefault();S.camMode='orbit';document.getElementById('bCam').textContent='視角：俯瞰';};
+document.getElementById('bSnd').onclick=()=>{S.sound=!S.sound;document.getElementById('bSnd').textContent='音效：'+(S.sound?'開':'關');if(S.sound)initAudio();};
+document.getElementById('bGo').onclick=()=>{if(EV!=='sweep')setEvent('sweep');closeIntro();};
+document.getElementById('bGo3').onclick=()=>{if(EV!=='three')setEvent('three');closeIntro();};
+function closeIntro(){document.getElementById('mIntro').classList.remove('on');if(!ls.get('qd_helpSeen',false)){document.getElementById('mHelp').classList.add('on');ls.set('qd_helpSeen',true);}};
+
+/* ---------- HUD／訊息 ---------- */
+let toastT=0;
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.style.display='block';toastT=2.6;}
+function setMsg(t){document.getElementById('msg').textContent=t;}
+function caption(t){const e=document.getElementById('caption');e.textContent=t;e.style.display='block';}
+function captionOff(){document.getElementById('caption').style.display='none';}
+function updHUD(){
+  if(EV==='three'){hud3();const tm=document.getElementById('hTime');tm.textContent=S.phase==='free'?'FREE':(S.phase==='run'||S.phase==='end')?Math.max(0,120-S.t).toFixed(1):'120.0';tm.style.color=S.phase==='run'&&S.t>100?'#f87171':'';return;}
+  const al=aliveBalls();const nz=al.filter(b=>b.st==='field'&&b.inZone).length;
+  const tm=document.getElementById('hTime');
+  if(S.phase==='free')tm.textContent='FREE';
+  else if(S.phase==='countdown'||S.phase==='test')tm.textContent='120.0';
+  else tm.textContent=Math.max(0,120-S.t).toFixed(1);
+  tm.style.color=S.phase==='run'&&S.t>100?'#f87171':'';
+  let bl=`集球區 ${nz} / ${al.length}`;
+  if(S.mode==='points'){const p=al.filter(b=>b.st==='field'&&b.inZone).reduce((s,b)=>s+(b.big?S.pts[1]:S.pts[0]),0);const pa=al.reduce((s,b)=>s+(b.big?S.pts[1]:S.pts[0]),0);bl+=`（${p}/${pa} 分）`;}
+  document.getElementById('hBalls').textContent=bl;
+  document.getElementById('hHold').textContent=`車上 ${heldUnits()} / ${capacity()}`+(S.robot.mech==='brush'?(S.brushOn?'｜滾刷常開':'｜滾刷停'):'')+`｜${S.robot.mech==='comb'?'梳齒門':'後門'} ${Math.round(R.gateT*100)}%`+((S.robot.fine||'normal')!=='normal'?'｜'+FINE_NAME[S.robot.fine]:'');
+  const st={free:S.demo?'示範中（碰方向鍵接手）':(S.editing?'編輯場地中':'自由練習'),test:'賽前測試（車子不動）',countdown:'預備',run:S.repairT>0?'維修中（時間繼續）':(S.fault?'⚠ 馬達故障':'比賽中'),end:'結束'}[S.phase];
+  document.getElementById('hState').textContent=st+`｜驅動 ${driveGear().n}`;
+}
+/* 場地標籤 */
+const labels=[{t:'出發區',p:[-0.875,0.02,0.26]},{t:'集球區',p:[0.825,0.02,0.21]},{t:'擋板',p:[0.70,0.07,-0.17]}].map(l=>{const e=document.createElement('div');e.className='lbl';e.textContent=l.t;stage.appendChild(e);return {e,v:new THREE.Vector3(...l.p)};});
+function updLabels(){
+  const show=S.camMode!=='follow'&&EV==='sweep';const rc=renderer.domElement.getBoundingClientRect();
+  for(const l of labels){if(!show){l.e.style.display='none';continue;}const v=l.v.clone().project(camera);
+    if(v.z>1){l.e.style.display='none';continue;}l.e.style.display='block';l.e.style.left=((v.x+1)/2*rc.width)+'px';l.e.style.top=((1-v.y)/2*rc.height)+'px';}
+}
+
+/* ---------- 音效（Web Audio 合成，預設關） ---------- */
+let AC=null;
+function initAudio(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}}
+function sfx(k){
+  if(!S.sound||!AC)return;const t=AC.currentTime;const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);
+  const cfg={pick:[880,0.06,'square',0.05],drop:[520,0.08,'triangle',0.08],bad:[160,0.3,'sawtooth',0.08],whistle:[2300,0.5,'sine',0.12],go:[2300,0.35,'sine',0.12],score:[1320,0.15,'sine',0.12]}[k]||[440,.1,'sine',.05];
+  o.type=cfg[2];o.frequency.setValueAtTime(cfg[0],t);if(k==='whistle'||k==='go')o.frequency.setValueAtTime(cfg[0]*1.08,t+0.1);
+  g.gain.setValueAtTime(cfg[3],t);g.gain.exponentialRampToValueAtTime(0.0001,t+cfg[1]);o.start(t);o.stop(t+cfg[1]+0.02);
+}
+
+/* ---------- 版面 ---------- */
+function resize(){
+  const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;
+  /* 手機面板打開時，把畫面中心移到上方可見區 */
+  if(innerWidth<1024&&!panel.classList.contains('closed'))camera.setViewOffset(w,h,0,h*0.22,w,h);else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  const isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+  const panelCover=innerWidth<1024&&!panel.classList.contains('closed');
+  document.getElementById('touch').style.display=isTouch&&!panelCover?'block':'none';
+}
+window.addEventListener('resize',()=>{orbitDefault();resize();});
+new MutationObserver(resize).observe(panel,{attributes:true,attributeFilter:['class']});
+
+/* ---------- 主迴圈 ---------- */
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  let dt=clock.getDelta();if(dt>0.1)dt=0.1;
+  frame(dt);
+  renderer.render(scene,camera);
+}
+function frame(dt){
+  pollGamepad();
+  let inp=readInput();
+  /* 示範：使用者一碰就停 */
+  if(S.demo){if(inp.any){stopDemo();toast('示範停止，換你開！');}else{const o=runDemo(dt);if(o)inp={l:o.l,r:o.r,any:false,brush:o.brush,door:o.door};}}
+  if(S.editing)inp={l:0,r:0,any:false,brush:0,door:0};
+  /* 流程 */
+  if(S.phase==='test'){
+    S.tt-=dt;
+    setMsg('賽前測試 '+Math.ceil(Math.max(0,S.tt-3.2)));document.getElementById('tFix').textContent='跳過';
+    if(S.tt<=3.2){S.phase='countdown';S.cd=3.2;S.fsHold=inp.any;document.getElementById('tFix').textContent='維修';}
+  }else if(S.phase==='countdown'){
+    if(inp.any){if(!S.fsHold){S.fsHold=true;falseStart();}inp={l:0,r:0,any:false,brush:0,door:0};}
+    else{S.fsHold=false;S.cd-=dt;setMsg(S.cd>0.2?'預備…\n'+Math.ceil(S.cd-0.2):'');
+      if(S.cd<=0.2){S.phase='run';S.t=0;setMsg('');toast('🔔 鳴哨，開始！');sfx('go');}}
+    inp={l:0,r:0,any:false,brush:0,door:0};
+  }else if(S.phase==='run'){
+    S.t+=dt;
+    if(S.repairT>0){S.repairT-=dt;}
+    if(!S.fault&&S.t>S.faultAt){S.fault=Math.random()<0.5?'L':'R';S.faultAt=1e9;toast(`⚠ ${S.fault==='L'?'左':'右'}輪馬達沒反應！可按「維修」申請（時間繼續走）`);sfx('bad');}
+  }else if(S.phase==='end'){inp={l:0,r:0,any:false,brush:0,door:0};}
+  S.gateCmd=inp.door;
+  simClock+=dt;
+  if(EV==='three'){
+    stepThree(dt,inp);
+    if(S.phase==='run'){
+      /* 規則 15-3：6 格每格進 1 球，計時器就停止 */
+      if(slotsFilled()===6){S.doneTime=S.t;endRun('6 格都進球，紅外線感應停止計時，登記 '+S.t.toFixed(2)+' 秒。');}
+      else if(S.t>=120){S.t=120;endRun('時間到（120 秒）。');}
+    }
+  }else{
+  /* 物理（小步長） */
+  const n=Math.ceil(dt/0.004),h=dt/n;
+  for(let i=0;i<n;i++){stepRobot(h,inp);stepBalls(h,inp);}
+  if(S.phase==='test'){R.x=-0.875;R.z=0;R.th=Math.PI/2;R.vL=R.vR=R.v=R.w=0;}
+  /* 結束判定 */
+  if(S.phase==='run'){
+    const al=aliveBalls();const all=al.length>0&&al.every(b=>b.st==='field'&&b.inZone&&b.y<b.r+0.002&&Math.hypot(b.vx,b.vz)<0.08);
+    /* [FIX 7] 規則：收完 8 顆並定點定向拿起機器人才登記秒數 */
+    if(all&&!S.allIn){S.allIn=true;toast('全部收完！按 T／「拿起」把機器人拿起來登記秒數');sfx('pick');}
+    if(!all)S.allIn=false;
+    document.getElementById('tFix').textContent=S.allIn?'拿起':'維修';
+    setMsg(S.allIn?'全部收完！\n按 T／「拿起」登記秒數':'');
+    if(S.t>=120){S.t=120;endRun('時間到（120 秒）。');}
+  }
+  /* 畫面同步 */
+  rg.position.set(R.x,0,R.z);rg.rotation.y=R.th;
+  if(S.robot.mech==='brush'&&inp.brush&&S.repairT<=0)R.brushAng+=dt*7*inp.brush/(BRUSH_G[S.robot.bGear]||1);brushPivot.rotation.x=R.brushAng;
+  gatePivot.rotation.x=-1.2*R.gateT;
+  combPivot.rotation.x=S.robot.mech==='comb'?(-1.4*R.gateT+(R.combKick>0?0.5:0)):0;
+  rg.position.y=S.repairT>0?0.06:0;
+  for(const b of balls){if(b.alive)b.mesh.position.set(b.x,b.y,b.z);}
+  }
+  if(toastT>0){toastT-=dt;if(toastT<=0)document.getElementById('toast').style.display='none';}
+  updateCam(dt);updLabels();updHUD();
+}
+
+/* ---------- 項目切換 ---------- */
+const KEYS_TXT={sweep:'左輪 W/S · 右輪 ↑↓（I/K）· 滾刷 按住 Q 收／E 吐 · R 常開 · 後門 按住 Z＋／C－ · F 微調 · T 維修／拿起 · V 換視角',
+  three:'左輪 W/S · 右輪 ↑↓（I/K）· 發射 按住 Q（E 反轉退弦）· R 補球 · F 微調 · T 維修 · V 換視角'};
+const RUN_TXT={sweep:document.getElementById('runInfo').innerHTML,
+  three:'按下開始，機器人回到投射區，先有 20 秒測試（車子不會動、還不能放球，可試發射馬達），最後 3 秒預備，鳴哨開賽後才可以補球。預備時碰到搖桿算偷跑：第一次警告，第二次該場 0 分。最多 120 秒；6 格每格都進 1 球就自動停錶。'};
+const RULE_NOTE={sweep:document.getElementById('rulesNote').innerHTML,
+  three:'三分高手依〈2026PT 單項賽競賽規則〉p.31–33 製作。籃框深度、前板高度、隊友撿球時間是推測值（籃框可在「場地」頁調整）；直立投石器的機構從影片推測。僅供練習，一切以大會公告與現場為準。'};
+const RUN_NOTE={sweep:document.getElementById('runNote').innerHTML,three:'場地依規則圖換算，籃框尺寸每年不同（可在「場地」頁調整）；僅供練習，以大會公告與現場為準。'};
+function setEvent(ev){
+  if(ev!=='three')ev='sweep';
+  stopDemo();if(S.editing)setEditing(false);
+  document.getElementById('mResult').classList.remove('on');
+  EV=ev;ls.set('pt_ev',ev);
+  sweepRoot.visible=ev==='sweep';tpRoot.visible=ev==='three';
+  const on=(id,v)=>{document.getElementById(id).style.display=v?'':'none';};
+  document.getElementById('evS').classList.toggle('on',ev==='sweep');document.getElementById('ev3').classList.toggle('on',ev==='three');
+  on('fldS',ev==='sweep');on('fld3',ev==='three');on('robS',ev==='sweep');on('rob3',ev==='three');on('rowDrawRun',ev==='sweep');
+  on('tDump',ev==='sweep');on('tClose',ev==='sweep');on('flowS',ev==='sweep');on('flow3',ev==='three');
+  document.getElementById('flowTitle').textContent=ev==='three'?'三分高手流程':'清道達人流程';
+  document.getElementById('tIn').textContent=ev==='three'?'發射':'收球';document.getElementById('tOut').textContent=ev==='three'?'反轉':'吐球';
+  document.getElementById('tBrush').textContent=ev==='three'?'補球':'常開';document.getElementById('tBrush').classList.toggle('on',ev==='sweep'&&S.brushOn);
+  document.getElementById('hTtl').textContent=(ev==='three'?'三分高手 ':'清道達人 ')+VERSION;
+  document.getElementById('keys').textContent=KEYS_TXT[ev];document.getElementById('runInfo').innerHTML=RUN_TXT[ev];
+  document.getElementById('rulesNote').innerHTML=RULE_NOTE[ev];document.getElementById('runNote').innerHTML=RUN_NOTE[ev];
+  document.getElementById('robotTitle').textContent=ev==='three'?'三分高手 機器人設定':'清道達人 機器人設定';
+  document.getElementById('gear').value=ev==='three'?S.three.gear:S.robot.gear;
+  document.title=(ev==='three'?'三分高手':'清道達人')+'｜PowerTech 遙控組模擬器 '+VERSION;
+  curCard=-1;clearHL();renderCards();renderQuiz();
+  toFree();S.camMode='orbit';document.getElementById('bCam').textContent='視角：俯瞰';orbitDefault();
+  updInspect();updBest();updHUD();
+}
+document.getElementById('evS').onclick=()=>{if(EV!=='sweep')setEvent('sweep');};
+document.getElementById('ev3').onclick=()=>{if(EV!=='three')setEvent('three');};
+/* 三分設定綁定 */
+function sync3UI(){
+  const t=S.three;
+  bindRange('tAng','vtAng',()=>t.ang,v=>{t.ang=v;save3();},v=>v+'°');
+  bindRange('tPow','vtPow',()=>t.pow,v=>{t.pow=v;save3();},v=>(+v).toFixed(2)+' m/s');
+  bindRange('tCap','vtCap',()=>t.cap,v=>{t.cap=v;save3();heldBalls3().slice(cap3()).forEach(b=>b.state='supply');updInspect();},v=>cap3()+' 顆');
+  bindRange('tWt','vtWt',()=>t.wt,v=>{t.wt=v;save3();updInspect();},v=>v+' g');
+  document.getElementById('tType').value=t.type;document.getElementById('tErr').value=String(t.err);document.getElementById('tLine').value=t.line;
+  document.getElementById('tTraj').checked=t.traj;document.getElementById('tDrag').checked=t.drag;
+  document.getElementById('capLab').textContent=t.type==='arm'?'彈匣容量（含球杯）':t.type==='tower'?'托架容量（最多 2）':'彈匣容量（3＋1 顆）';
+  const b=loadBasket();[['bFront','vbFront','front'],['bDepth','vbDepth','depth'],['bBack','vbBack','back']].forEach(([id,vid,k])=>{document.getElementById(id).value=b[k];document.getElementById(vid).textContent=b[k]+' cm';});
+}
+document.getElementById('tType').onchange=e=>{const t=e.target.value;S.three.type=t;S.three.pow=POW_HINT[t];S.three.ang=ANG_HINT[t];save3();buildRobot3();sync3UI();heldBalls3().forEach(b=>b.state='supply');updInspect();toast('角度、力道改成「'+TYPE3_NAME[t]+'」的建議值');};
+document.getElementById('tErr').onchange=e=>{S.three.err=+e.target.value;save3();};
+document.getElementById('tLine').onchange=e=>{S.three.line=e.target.value;save3();if(S.phase!=='run')toFree();};
+document.getElementById('tTraj').onchange=e=>{S.three.traj=e.target.checked;save3();};
+document.getElementById('tDrag').onchange=e=>{S.three.drag=e.target.checked;save3();};
+[['bFront','vbFront','front'],['bDepth','vbDepth','depth'],['bBack','vbBack','back']].forEach(([id,vid,k])=>{
+  const el=document.getElementById(id);
+  el.addEventListener('input',()=>{document.getElementById(vid).textContent=el.value+' cm';});
+  el.addEventListener('change',()=>{const b=loadBasket();b[k]=+el.value;ls.set('pt3_basket',b);applyBasket(b);buildThree();stopDemo();toFree();toast('籃框已更新');});
+});
+document.getElementById('bBasketReset').onclick=()=>{try{localStorage.removeItem('pt3_basket');}catch(e){}applyBasket(BASKET_DEF);buildThree();sync3UI();stopDemo();toFree();toast('籃框恢復預設');};
+function updInspect3(){
+  const i=inspect3(),t=S.three,g=driveGear();
+  document.getElementById('inspect').innerHTML=`<table class="t">
+  <tr><td>尺寸（檢錄）</td><td class="${i.sizeOk?'ok':'bad'}">${i.s[1]}×${i.s[0]} cm ${i.sizeOk?'✔':'✘ 超過 22×22'}</td></tr>
+  <tr><td>重量（估）</td><td class="${i.wOk?'ok':'bad'}">${Math.round(i.wt*1000)} g ${i.wOk?'✔':'✘ 超過 900 g'}</td></tr>
+  <tr><td>馬達</td><td class="ok">3 顆（兩輪、發射 M2）✔</td></tr>
+  <tr><td>彈匣容量</td><td>${cap3()} 顆，一次打 1 顆</td></tr>
+  <tr><td>驅動輪齒輪盒</td><td>${g.n}：最高 ${(g.v*100).toFixed(0)} cm/s（投射區很小，建議 S3／S4）</td></tr></table>
+  <p class="small">重量是各車型的粗估值加上配重；實際請用秤量。尺寸是模擬器裡的車型尺寸。</p>`;
+}
+/* [FIX 17] 齒輪盒組裝與上油 3D：內嵌整頁，第一次打開才建立（不在迴圈內） */
+const GEARBOX_HTML="<!DOCTYPE html>\n<html lang=\"zh-Hant\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">\n<title>新齒輪盒 組裝順序與上油 3D v1.4<\/title>\n<link href=\"https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap\" rel=\"stylesheet\">\n<script src=\"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js\"><\/script>\n<style>\n/* 新齒輪盒組裝與上油：給國中隊員自己看順序、練習，老師上課投影用 */\n:root{--bg:#070b14;--panel:rgba(10,18,32,.96);--ink:#e6f1ff;--dim:#8aa0bd;--cyan:#22d3ee;--amber:#fbbf24;--red:#f87171;--green:#4ade80;--line:rgba(34,211,238,.25)}\n*{box-sizing:border-box;min-width:0}\nhtml,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC',system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}\n.orb{font-family:'Orbitron','Noto Sans TC',sans-serif}\n#app{display:flex;height:100%}\n#stage{position:relative;flex:1;overflow:hidden;touch-action:none}\n#stage canvas{display:block;width:100%;height:100%}\n#panel{width:420px;height:100%;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}\n#tabs{display:flex;border-bottom:1px solid var(--line)}\n#tabs button{flex:1;background:none;border:0;color:var(--dim);padding:12px 4px;font-size:14px;cursor:pointer;border-bottom:2px solid transparent;font-family:inherit}\n#tabs button.on{color:var(--cyan);border-bottom-color:var(--cyan);font-weight:700}\n#pbody{flex:1;overflow-y:auto;padding:14px}\n.sec{display:none}.sec.on{display:block}\nh3{margin:4px 0 10px;font-size:16px;color:var(--cyan)}\nh4{margin:14px 0 6px;font-size:14px;color:var(--amber)}\np,li{font-size:14px;line-height:1.6}\n.small{font-size:12.5px;color:var(--dim);line-height:1.55}\n.btn{background:rgba(34,211,238,.12);border:1px solid var(--cyan);color:var(--ink);padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;margin:3px 4px 3px 0;font-family:inherit}\n.btn:hover{background:rgba(34,211,238,.25)}\n.btn.on{background:var(--cyan);color:#04121a;font-weight:700}\n.btn.amber{border-color:var(--amber);background:rgba(251,191,36,.12)}\n.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}\n.modes .btn{margin:0;padding:8px 2px;text-align:center;line-height:1.3}\n.modes .btn small{display:block;font-size:11px;font-weight:400;opacity:.85}\ntable.t{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}\ntable.t td,table.t th{border:1px solid var(--line);padding:5px 4px;text-align:center}\ntable.t th{color:var(--dim);font-weight:500}\ntable.t td.on{background:rgba(251,191,36,.25);color:#fff;font-weight:700}\n.step{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:14px;line-height:1.5}\n.step.on{border-color:var(--cyan);background:rgba(34,211,238,.09)}\n.step.must{border:2px solid #f87171;background:rgba(248,113,113,.10)}\n.step.must.on{animation:mustp 1.2s ease-in-out infinite}\n@keyframes mustp{50%{box-shadow:0 0 0 4px rgba(248,113,113,.35)}}\n.badge{display:inline-block;background:#dc2626;color:#fff;font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px;margin-right:6px;vertical-align:1px}\n.lbl.must{background:rgba(153,27,27,.92);border:1px solid #f87171;font-size:13px;font-weight:700}\n.qq{margin:8px 0 4px;font-size:14px;line-height:1.6}\n.qopt .btn{display:block;width:100%;text-align:left;margin:4px 0}\n.qopt .btn.right{background:rgba(74,222,128,.25);border-color:var(--green)}\n.qopt .btn.wrong{background:rgba(248,113,113,.2);border-color:var(--red)}\n.step.done{opacity:.6}\n.step b{color:var(--amber);margin-right:4px}\n.warn{display:block;margin-top:4px;font-size:12.5px;color:#fde68a}\n.note{border:1px solid rgba(251,191,36,.55);background:rgba(251,191,36,.08);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.6;color:#fde9b0;margin:10px 0}\n.ok{color:var(--green)}.bad{color:var(--red)}\n#cap{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:rgba(10,18,32,.9);border:1px solid var(--cyan);border-radius:10px;padding:8px 14px;font-size:15px;max-width:86%;text-align:center;z-index:5;line-height:1.5}\n#cap .w{display:block;font-size:13px;color:#fde68a}\n#nav{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;z-index:5;flex-wrap:wrap;justify-content:center}\n#nav .btn{background:rgba(10,18,32,.88)}\n#ttl{position:absolute;left:12px;top:10px;font-size:12px;color:var(--cyan);z-index:4;letter-spacing:1px}\n#toast{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(10,18,32,.94);border:1px solid var(--amber);border-radius:10px;padding:10px 16px;font-size:15px;max-width:86%;z-index:7;display:none;text-align:center;line-height:1.5}\n.lbl{position:absolute;font-size:12px;color:#fff;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:5px;pointer-events:none;transform:translate(-50%,-140%);z-index:4;white-space:nowrap}\n.lbl.oil{background:rgba(22,101,52,.9);border:1px solid var(--green)}\n.ord{display:flex;flex-direction:column;gap:6px}\n.ord .btn{text-align:left;margin:0}\n.ord .btn.used{opacity:.35;pointer-events:none}\n#ordDone{font-size:13px;line-height:1.7}\n.credit{font-size:11px;color:var(--dim);line-height:1.6;margin-top:14px;border-top:1px solid var(--line);padding-top:8px}\n@media (max-width:1023px){\n  #app{flex-direction:column}\n  #stage{flex:0 0 52dvh}\n  #panel{width:100%;flex:1;border-left:0;border-top:1px solid var(--line)}\n  #cap{font-size:13.5px;top:30px;max-width:94%}\n  #nav{bottom:8px}\n  #nav{flex-wrap:nowrap}\n  #nav .btn{padding:6px 9px;font-size:13px;white-space:nowrap}\n  #nav .lg{display:none}\n  #cap{font-size:12.5px;padding:6px 10px}\n}\n<\/style>\n<\/head>\n<body>\n<div id=\"app\">\n  <div id=\"stage\">\n    <div id=\"ttl\" class=\"orb\">新齒輪盒 組裝與上油 v1.4｜3D 示意圖<\/div>\n    <div id=\"cap\"><\/div>\n    <div id=\"toast\"><\/div>\n    <div id=\"nav\">\n      <button class=\"btn\" id=\"bPrev\">◀<span class=\"lg\"> 上一步<\/span><\/button>\n      <button class=\"btn\" id=\"bPlay\">▶ 自動播放<\/button>\n      <button class=\"btn\" id=\"bNext\"><span class=\"lg\">下一步 <\/span>▶<\/button>\n      <button class=\"btn amber\" id=\"bSpin\">⟳ 轉轉看<\/button>\n    <\/div>\n  <\/div>\n  <div id=\"panel\">\n    <div id=\"tabs\">\n      <button data-t=\"steps\" class=\"on\">組裝順序<\/button>\n      <button data-t=\"oil\">上油位置<\/button>\n      <button data-t=\"quiz\">練習<\/button>\n    <\/div>\n    <div id=\"pbody\">\n      <div class=\"sec on\" id=\"s-steps\">\n        <h3>1. 先選要組哪一種速度<\/h3>\n        <div class=\"modes\" id=\"modes\"><\/div>\n        <table class=\"t\">\n          <tr><th><\/th><th>長軸插孔 1<\/th><th>長軸插孔 2<\/th><\/tr>\n          <tr><th>圓孔齒輪後裝<br>（軸先插，再套外側）<\/th><td id=\"m-S1\">S1 高速<\/td><td id=\"m-S2\">S2 中速<\/td><\/tr>\n          <tr><th>圓孔齒輪先放<br>（先扶在孔位，軸再穿過）<\/th><td id=\"m-S3\">S3 低速<\/td><td id=\"m-S4\">S4 超低速<\/td><\/tr>\n        <\/table>\n        <p class=\"small\">記法：<b>孔 1 比孔 2 快、後裝比先放快<\/b>。研發站講義建議：驅動輪 S2／S3、滾刷 S1／S2、後門 S4；三分高手上膛曲柄 S4。<\/p>\n        <div id=\"views\" style=\"margin-top:8px\"><span class=\"small\">看的角度：<\/span><button class=\"btn on\" data-v=\"manual\">📖 照說明書角度<\/button><button class=\"btn\" data-v=\"flat\">✋ 平放在桌上組<\/button><\/div>\n        <h3>2. 照步驟組裝<\/h3>\n        <p class=\"small\">點步驟可以直接跳過去；3D 畫面可以拖曳旋轉、滾輪或雙指縮放、雙擊回到原角度。<\/p>\n        <div id=\"steps\"><\/div>\n        <div class=\"note\">依〈新齒輪盒組裝說明書 v1.1〉製作。3D 是示意圖：零件大小、齒數、齒輪咬合位置和實物不同，只用來看順序和位置；請以說明書照片和實物為準。<\/div>\n      <\/div>\n      <div class=\"sec\" id=\"s-oil\">\n        <h3>上油位置（說明書 p.34）<\/h3>\n        <p>用<b>針車油<\/b>，每個點<b>一小滴<\/b>就好。畫面上綠色油滴就是要上油的地方：<\/p>\n        <ol>\n          <li><b>外蓋 L 的轉軸孔 1、2<\/b>：六角軸最主要的摩擦面，<b>最關鍵<\/b>。<\/li>\n          <li><b>外蓋 R 的轉軸孔 3、4<\/b>：用同樣方式潤滑。<\/li>\n          <li><b>蝸桿和齒輪的接觸面<\/b>：馬達轉最快的地方，滴一點才轉得順。<\/li>\n        <\/ol>\n        <h4>不要這樣做<\/h4>\n        <ul>\n          <li><span class=\"bad\">油太多<\/span>：會沾灰塵，反而加速齒輪磨耗。<\/li>\n          <li><span class=\"bad\">油流進六角孔齒輪的六角孔<\/span>：軸會左右滑動，機構卡住。<\/li>\n        <\/ul>\n        <h4>什麼時候上油（建議）<\/h4>\n        <p class=\"small\">外蓋孔：組好後從外蓋外側、六角軸穿出來的地方滴，轉一轉軸讓油吃進去。蝸桿接觸面：蓋上外蓋 R 之前滴；組好之後可以用快拆把馬達往後抽出來，在蝸桿上點一點再裝回去（說明書 p.35）。時機是依說明書整理的建議，不是說明書原文。<\/p>\n        <button class=\"btn\" id=\"bShowOil\">顯示上油位置<\/button><button class=\"btn amber\" id=\"bGoQuizOil\">去練習：找出上油點<\/button>\n        <h4>轉不順時先檢查<\/h4>\n        <ul>\n          <li>螺絲鎖到外蓋密合、螺絲頭和表面齊平就停；太緊會壓住齒輪。轉不順可把馬達座上方那顆<b>逆時針鬆 1/4 圈<\/b>（p.31）。<\/li>\n          <li>軸孔裡有塑膠屑：用六角長軸插進去<b>用手<\/b>轉幾圈刮掉，不要用電鑽（p.3）。組裝順序第 1 步就是這個。<\/li>\n          <li>建議先刮好軸孔、把屑倒乾淨再上油；屑和油混在一起會變成黏泥，反而更緊（依說明書整理的建議）。<\/li>\n          <li>齒輪磨損：兩顆同規格齒輪可以互換位置（p.3）。<\/li>\n        <\/ul>\n      <\/div>\n      <div class=\"sec\" id=\"s-quiz\">\n        <h3>練習 1：排出組裝順序<\/h3>\n        <p class=\"small\">照目前選的速度模式（<span id=\"qMode\"><\/span>），從第 1 步開始依序點。點錯會告訴你哪裡錯。<\/p>\n        <div class=\"ord\" id=\"ord\"><\/div>\n        <div id=\"ordDone\"><\/div>\n        <button class=\"btn\" id=\"bOrdNew\">重新洗牌<\/button>\n        <h3 style=\"margin-top:18px\">練習 2：組裝前必做｜刮軸孔殘屑<\/h3>\n        <div id=\"prepQ\"><\/div>\n        <button class=\"btn\" id=\"bPrepQ\">重新作答<\/button>\n        <h3 style=\"margin-top:18px\">練習 3：找出上油點<\/h3>\n        <p class=\"small\">按「開始」後，在 3D 畫面上點出所有要上油的地方（共 5 個）。點到不該上油的地方會扣分並說明原因。<\/p>\n        <button class=\"btn amber\" id=\"bOilQuiz\">開始找上油點<\/button>\n        <div id=\"oilRes\" class=\"small\"><\/div>\n      <\/div>\n      <div class=\"credit\">開發：新北市立中正國民中學 何政學教師｜推廣：新北市立中正國中自造教育及科技中心<br>授權：CC BY-NC-SA 4.0（作者自主開發，歡迎各校非商業使用）<\/div>\n    <\/div>\n  <\/div>\n<\/div>\n<script>\n'use strict';\n/* =========================================================\n   新齒輪盒 組裝順序與上油 3D v1.4\n   單位：公分。外蓋 L 在 z≈0，外蓋 R 在 z≈2.5；六角軸沿 z 方向；整組轉成外蓋 L 平放、z 朝上（照說明書的組裝方向）。\n   馬達在下方、軸沿 x 方向，蝸桿伸到齒輪下方（示意位置）。\n   ========================================================= */\nconst VERSION='v1.4';\nconst $=id=>document.getElementById(id);\nconst stage=$('stage');\nconst renderer=new THREE.WebGLRenderer({antialias:true});\nrenderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));\nstage.insertBefore(renderer.domElement,stage.firstChild);\nconst scene=new THREE.Scene();scene.background=new THREE.Color(0x0b1220);\nconst camera=new THREE.PerspectiveCamera(40,1,0.1,200);\nscene.add(new THREE.HemisphereLight(0xeaf4ff,0x223044,0.85));\nconst sun=new THREE.DirectionalLight(0xffffff,0.75);sun.position.set(-6,10,12);scene.add(sun);\nconst back=new THREE.DirectionalLight(0x88aaff,0.35);back.position.set(8,-4,-10);scene.add(back);\n/* 桌面 */\nconst desk=new THREE.Mesh(new THREE.BoxGeometry(30,0.4,22),new THREE.MeshStandardMaterial({color:0x6b4f33,roughness:.9}));desk.position.set(1,-0.2,-1);scene.add(desk);\n\n/* ---------- 零件幾何 ---------- */\n/* [FIX 3] v1.2 外型照說明書 p.4、p.10、p.12、p.32 重做：外蓋是兩個半透明「深盒」合成方塊、圓角、螺絲柱、底部固定耳（長孔，兩耳相距約 4 cm）、\n   側邊耳片；齒輪齒形加密、白色圓孔齒輪有減重孔；130 馬達改成兩側平面的外殼＋黑色尾蓋＋銅片；蝸桿改成螺旋紋。步驟與上油位置不變。 */\nconst H1=[1.0,0.6],H2=[1.0,2.0];          /* 孔 1、孔 2 的 (x,y)；兩軸距 1.4＝大齒輪半徑 0.95＋小齒輪 0.45 */\nconst ZL=0,ZR=2.5;                         /* 外蓋 L 內面、外蓋 R 內面（兩半在 z=1.25 合起來） */\nconst SLOT_IN=0.55,SLOT_OUT=1.45,DZ2=0.23; /* 齒輪在軸上的位置：靠外蓋 L（先放）、靠外側（後裝）；孔 2 的齒輪錯開一層，大齒輪才咬得到對面的小齒輪 */\nconst WALL=0.15;\nfunction circlePath(cx,cy,r,n,ph){const p=new THREE.Path();for(let k=0;k<=n;k++){const a=k/n*Math.PI*2+(ph||0);const x=cx+r*Math.cos(a),y=cy+r*Math.sin(a);if(k===0)p.moveTo(x,y);else p.lineTo(x,y);}return p;}\nfunction slotPath(cx,cy,len,r){const p=new THREE.Path();const h=len/2-r;p.moveTo(cx-h,cy-r);p.lineTo(cx+h,cy-r);p.absarc(cx+h,cy,r,-Math.PI/2,Math.PI/2,false);p.lineTo(cx-h,cy+r);p.absarc(cx-h,cy,r,Math.PI/2,Math.PI*1.5,false);return p;}\n/* 折線轉角變圓角：pts=[[x,y,r],…]，r=0 代表直角 */\nfunction roundPts(pts,closed){\n  const out=[];const n=pts.length;\n  for(let i=0;i<n;i++){\n    const p=pts[i],r=p[2]||0;\n    if(r<=0||(!closed&&(i===0||i===n-1))){out.push(new THREE.Vector2(p[0],p[1]));continue;}\n    const a=pts[(i-1+n)%n],b=pts[(i+1)%n];\n    const v1=new THREE.Vector2(a[0]-p[0],a[1]-p[1]).normalize(),v2=new THREE.Vector2(b[0]-p[0],b[1]-p[1]).normalize();\n    const q1=new THREE.Vector2(p[0]+v1.x*r,p[1]+v1.y*r),q2=new THREE.Vector2(p[0]+v2.x*r,p[1]+v2.y*r);\n    for(let k=0;k<=6;k++){const t=k/6,u=1-t;out.push(new THREE.Vector2(u*u*q1.x+2*u*t*p[0]+t*t*q2.x,u*u*q1.y+2*u*t*p[1]+t*t*q2.y));}\n  }\n  return out;\n}\n/* 齒輪：梯形齒（齒根、齒腹、齒頂），可加減重孔 */\nfunction gearShape(r,n,hex,lighten){\n  const s=new THREE.Shape(),ri=r-0.11,st=Math.PI*2/n;\n  for(let i=0;i<n;i++){const a=i*st;\n    const P=[[ri,a],[ri,a+st*0.12],[r-0.055,a+st*0.27],[r,a+st*0.36],[r,a+st*0.6],[r-0.055,a+st*0.69],[ri,a+st*0.84]];\n    P.forEach((p,k)=>{const x=p[0]*Math.cos(p[1]),y=p[0]*Math.sin(p[1]);if(i===0&&k===0)s.moveTo(x,y);else s.lineTo(x,y);});}\n  s.closePath();\n  s.holes.push(hex?circlePath(0,0,0.17,6,Math.PI/6):circlePath(0,0,0.18,20));\n  if(lighten){for(let k=0;k<5;k++){const a=k/5*Math.PI*2+0.3;s.holes.push(circlePath(Math.cos(a)*r*0.55,Math.sin(a)*r*0.55,r*0.17,14));}}\n  return s;\n}\nfunction gearMesh(r,n,th,hex,color,lighten){\n  const g=new THREE.ExtrudeGeometry(gearShape(r,n,hex,lighten),{depth:th,bevelEnabled:false,curveSegments:3});g.translate(0,0,-th/2);\n  return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:.45,metalness:.05}));\n}\n/* 雙層齒輪：大齒輪＋小齒輪，小齒輪那面（凸面）朝外（+z）；中間有軸套 */\nfunction compoundGear(hex){\n  const g=new THREE.Group();const col=hex?0xdc2626:0xf1f5f9;\n  const big=gearMesh(0.95,32,0.18,hex,col,!hex);g.add(big);\n  const sm=gearMesh(0.45,14,0.26,hex,col,false);sm.position.z=0.22;g.add(sm);\n  const hubS=new THREE.Shape();hubS.absarc(0,0,0.3,0,Math.PI*2,false);hubS.holes.push(hex?circlePath(0,0,0.17,6,Math.PI/6):circlePath(0,0,0.18,20));\n  const hub=new THREE.Mesh(new THREE.ExtrudeGeometry(hubS,{depth:0.14,bevelEnabled:false,curveSegments:16}),big.material);hub.position.z=-0.23;g.add(hub);   /* 背面軸套 */\n  g.userData.hex=hex;return g;\n}\nconst mats={\n  clear:new THREE.MeshStandardMaterial({color:0xeef6ff,transparent:true,opacity:0.30,roughness:.15,metalness:0,depthWrite:false,side:THREE.DoubleSide}),\n  shaft:new THREE.MeshStandardMaterial({color:0x1f2937,roughness:.4,metalness:.4}),\n  motor:new THREE.MeshStandardMaterial({color:0xaeb4bc,roughness:.3,metalness:.75}),\n  cap:new THREE.MeshStandardMaterial({color:0x111827,roughness:.6}),\n  brass:new THREE.MeshStandardMaterial({color:0xd4a017,roughness:.35,metalness:.7}),\n  worm:new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:.4}),\n  crank:new THREE.MeshStandardMaterial({color:0xf8fafc,roughness:.5})\n};\nmats.clear.userData.noGlow=true;\nfunction label(txt,oil){const e=document.createElement('div');e.className='lbl'+(oil?' oil':'');e.textContent=txt;stage.appendChild(e);return e;}\n/* 外蓋上的字（像說明書上的 1、2） */\nfunction textPlane(txt,w,h,color){\n  const c=document.createElement('canvas');c.width=256;c.height=Math.round(256*h/w);const x=c.getContext('2d');\n  x.fillStyle=color||'rgba(100,116,139,.9)';x.font='bold '+Math.round(c.height*0.78)+'px Arial';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,c.width/2,c.height/2+2);\n  const t=new THREE.CanvasTexture(c);const m=new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide});m.userData.noGlow=true;\n  return new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);\n}\n/* 外蓋外形：主體方塊（x -0.5~2.7，y -1.4~3.3）＋左下馬達座（x -1.7~-0.5，y -1.4~0.3） */\nconst OUT=[[-1.7,0.3,0],[-0.5,0.3,0.12],[-0.5,3.3,0.4],[2.7,3.3,0.4],[2.7,-1.4,0.35],[-1.7,-1.4,0]];\nconst INN=[[-1.7,0.18,0],[-0.38,0.18,0.24],[-0.38,3.18,0.28],[2.58,3.18,0.28],[2.58,-1.28,0.23],[-1.7,-1.28,0]];\nconst SCREW_POS=[[-0.12,2.95],[2.35,1.35],[2.35,-1.05]];   /* 3 顆自攻螺絲：左上、右中、右下 */\nfunction cover(isL){\n  const g=new THREE.Group();\n  const edgeMat=new THREE.LineBasicMaterial({color:isL?0x67e8f9:0xa5b4fc,transparent:true,opacity:.75});\n  const addM=(geo,pos)=>{const m=new THREE.Mesh(geo,mats.clear);if(pos)m.position.copy(pos);g.add(m);const e=new THREE.LineSegments(new THREE.EdgesGeometry(geo,25),edgeMat);e.position.copy(m.position);e.rotation.copy(m.rotation);g.add(e);return m;};\n  /* 背板：圓角外形＋孔 1/2（或 3/4）＋螺絲孔 */\n  const wallS=new THREE.Shape(roundPts(OUT,true));\n  [H1,H2].forEach(h=>wallS.holes.push(circlePath(h[0],h[1],0.2,18)));\n  SCREW_POS.forEach(p=>wallS.holes.push(circlePath(p[0],p[1],0.09,10)));\n  const wall=new THREE.ExtrudeGeometry(wallS,{depth:WALL,bevelEnabled:false});\n  addM(wall,V(0,0,isL?ZL-WALL:ZR));\n  /* 側牆：沿外形一圈（左端開口，馬達從後面推進來） */\n  const band=new THREE.Shape(roundPts(OUT,false).concat(roundPts(INN,false).reverse()));\n  addM(new THREE.ExtrudeGeometry(band,{depth:1.25,bevelEnabled:false}),V(0,0,isL?ZL:1.25));\n  /* 螺絲柱 */\n  SCREW_POS.forEach(p=>{const b=new THREE.CylinderGeometry(0.22,0.22,1.25,16,1,true);b.rotateX(Math.PI/2);addM(b,V(p[0],p[1],isL?0.625:1.875));});\n  /* 孔 1/2（3/4）外圈軸承凸台：上色，方便認孔 */\n  [H1,H2].forEach(h=>{const r=new THREE.Mesh(new THREE.TorusGeometry(0.27,0.06,8,24),new THREE.MeshStandardMaterial({color:isL?0x22d3ee:0x818cf8}));r.position.set(h[0],h[1],isL?ZL-WALL-0.02:ZR+WALL+0.02);g.add(r);});\n  /* 底部固定耳（長孔），兩耳相距約 4 cm（說明書 p.32：40±2 mm） */\n  const tabS=new THREE.Shape(roundPts([[0.3,0,0],[1.7,0,0],[1.7,1.0,0.3],[0.3,1.0,0.3]],true));\n  tabS.holes.push(slotPath(1.0,0.6,0.62,0.13));\n  const tg=new THREE.ExtrudeGeometry(tabS,{depth:WALL,bevelEnabled:false});tg.rotateX(-Math.PI/2);   /* 平放：形狀 y → 往外（-z），厚度往上 */\n  if(!isL)tg.scale(1,1,-1);   /* 外蓋 R 的耳朝 +z */\n  addM(tg,V(0,-1.4,isL?ZL-WALL:ZR+WALL));\n  /* 側邊耳片（右側，中間有圓孔） */\n  const earS=new THREE.Shape(roundPts([[2.7,0.7,0],[3.25,0.7,0.2],[3.25,1.6,0.2],[2.7,1.6,0]],true));earS.holes.push(circlePath(3.0,1.15,0.13,14));\n  addM(new THREE.ExtrudeGeometry(earS,{depth:WALL,bevelEnabled:false}),V(0,0,isL?1.25-WALL:1.25));\n  /* 字 */\n  const zF=isL?ZL+0.01:ZR+WALL+0.01;\n  const t1=textPlane(isL?'1':'3',0.4,0.4);t1.position.set(H1[0]-0.62,H1[1],zF);g.add(t1);\n  const t2=textPlane(isL?'2':'4',0.4,0.4);t2.position.set(H2[0]-0.62,H2[1],zF);g.add(t2);\n  return g;\n}\n/* [FIX 1] 照說明書的組裝方向：外蓋 L 平放在下面、孔朝上，六角軸直立，齒輪、外蓋 R、螺絲都由上往下裝（local +z＝世界上方） */\nconst root=new THREE.Group();scene.add(root);\nlet VIEW='manual';   /* manual：照說明書的角度（外蓋 L 直立、軸從前面插）；flat：平放在桌上、由上往下裝 */\nconst P={};   /* 所有零件 */\nP.coverL=cover(true);P.coverR=cover(false);\n/* 130 馬達：寬 2.0、厚 1.5（上下兩面平）、長 2.5；原點在出軸那一面，本體往 -x */\nconst MOTOR_TERM=V(-2.62,0.42,0);   /* 銅片位置（馬達座標） */\nP.motor=new THREE.Group();\n{const ms=new THREE.Shape();const R=1.0,hh=0.75,a0=Math.asin(hh/R);\n ms.absarc(0,0,R,-a0,a0,false);ms.absarc(0,0,R,Math.PI-a0,Math.PI+a0,false);ms.closePath();   /* 形狀 x→世界 z、y→世界 y */\n const bodyG=new THREE.ExtrudeGeometry(ms,{depth:2.1,bevelEnabled:true,bevelThickness:0.04,bevelSize:0.04,bevelSegments:2,curveSegments:20});bodyG.rotateY(-Math.PI/2);\n P.motor.add(new THREE.Mesh(bodyG,mats.motor));\n const capG=new THREE.ExtrudeGeometry(ms,{depth:0.4,bevelEnabled:true,bevelThickness:0.05,bevelSize:0.03,bevelSegments:2,curveSegments:20});capG.rotateY(-Math.PI/2);\n const capm=new THREE.Mesh(capG,mats.cap);capm.position.x=-2.1;P.motor.add(capm);\n [-0.45,0.45].forEach(z=>{const t=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.34,0.16),mats.brass);t.position.set(MOTOR_TERM.x,MOTOR_TERM.y,z);P.motor.add(t);\n   const h=new THREE.Mesh(new THREE.TorusGeometry(0.05,0.02,6,10),mats.brass);h.rotation.y=Math.PI/2;h.position.set(MOTOR_TERM.x-0.01,MOTOR_TERM.y+0.08,z);P.motor.add(h);});   /* 銅片（朝外） */\n const boss=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.12,20),mats.motor);boss.rotation.z=Math.PI/2;boss.position.x=0.06;P.motor.add(boss);   /* 前端軸承座 */\n [0.62,-0.62].forEach(z=>{const v=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.03,10),mats.cap);v.rotation.z=Math.PI/2;v.position.set(0.02,0,z);P.motor.add(v);});   /* 前面兩個通風孔 */\n const sh=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.7,8),mats.shaft);sh.rotation.z=Math.PI/2;sh.position.x=0.35;P.motor.add(sh);}\n/* 蝸桿：螺旋紋＋芯＋朝馬達的長方形凸起（黃色） */\nP.worm=new THREE.Group();\n{class Helix extends THREE.Curve{getPoint(t,o){o=o||new THREE.Vector3();const a=t*Math.PI*2*8;return o.set(0.1+t*1.05,0.2*Math.cos(a),0.2*Math.sin(a));}}\n const th=new THREE.Mesh(new THREE.TubeGeometry(new Helix(),160,0.075,6,false),mats.worm);P.worm.add(th);\n const core=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.19,1.3,16),mats.worm);core.rotation.z=Math.PI/2;core.position.x=0.62;P.worm.add(core);\n const key=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.3,0.2),new THREE.MeshStandardMaterial({color:0xfbbf24}));key.position.x=0.0;P.worm.add(key);}   /* 長方形凸起：朝馬達 */\n/* 自攻螺絲：金色盤頭十字 */\nP.screws=new THREE.Group();\nSCREW_POS.forEach(p=>{const s=new THREE.Group();\n  const head=new THREE.Mesh(new THREE.SphereGeometry(0.2,16,8,0,Math.PI*2,0,Math.PI/2),mats.brass);head.rotation.x=Math.PI/2;head.scale.y=0.55;s.add(head);\n  [0,Math.PI/2].forEach(r=>{const c=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.045,0.04),mats.cap);c.rotation.z=r;c.position.z=0.1;s.add(c);});   /* 十字 */\n  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.06,2.3,8),mats.brass);body.rotation.x=Math.PI/2;body.position.z=-1.15;s.add(body);\n  s.position.set(p[0],p[1],ZR+WALL);P.screws.add(s);});\n/* 曲柄：白色長條（兩端圓）、5 個孔、中間六角孔軸套 */\nP.crankA=new THREE.Group();P.crankB=new THREE.Group();\n[P.crankA,P.crankB].forEach((c,ci)=>{\n  const cs=new THREE.Shape();cs.absarc(0,1.25,0.4,0,Math.PI,false);cs.absarc(0,-1.25,0.4,Math.PI,Math.PI*2,false);cs.closePath();\n  [1.25,0.62,-0.62,-1.25].forEach(y=>cs.holes.push(circlePath(0,y,0.13,14)));cs.holes.push(circlePath(0,0,0.17,6,Math.PI/6));\n  const cg=new THREE.ExtrudeGeometry(cs,{depth:0.3,bevelEnabled:true,bevelThickness:0.03,bevelSize:0.03,bevelSegments:1,curveSegments:14});cg.translate(0,0,-0.15);\n  c.add(new THREE.Mesh(cg,mats.crank));\n  const hs=new THREE.Shape();hs.absarc(0,0,0.34,0,Math.PI*2,false);hs.holes.push(circlePath(0,0,0.17,6,Math.PI/6));\n  const hub=new THREE.Mesh(new THREE.ExtrudeGeometry(hs,{depth:0.25,bevelEnabled:false,curveSegments:16}),mats.crank);hub.position.z=ci?0.15:-0.4;c.add(hub);   /* 軸套朝箱子 */\n});\n/* 軸組：六角軸＋六角孔齒輪（步驟 1 就套在一起） */\nfunction shaftGroup(){const g=new THREE.Group();const s=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,1,6),mats.shaft);s.rotation.x=Math.PI/2;g.add(s);g.userData.rod=s;const hx=compoundGear(true);g.add(hx);g.userData.gear=hx;return g;}\nP.shaftA=shaftGroup();P.shaftB=shaftGroup();   /* A 插孔 1、B 插孔 2 */\nP.roundA=compoundGear(false);P.roundB=compoundGear(false);\nconst R_OFF=4.6;   /* 組裝前：外蓋 R 放在外蓋 L 右邊 */\nlet prepT=0,camFollow=false;\n/* 組裝前要刮的 4 個孔：外蓋 L 孔 1、2 從外側（-z）插；外蓋 R 孔 3、4 從外側（+z）插 */\nconst PREP_HOLES=[{n:'孔 1（外蓋 L）',x:H1[0],y:H1[1],R:0},{n:'孔 2（外蓋 L）',x:H2[0],y:H2[1],R:0},{n:'孔 3（外蓋 R）',x:H1[0]+R_OFF,y:H1[1],R:1},{n:'孔 4（外蓋 R）',x:H2[0]+R_OFF,y:H2[1],R:1}];\nconst prepRing=new THREE.Mesh(new THREE.TorusGeometry(0.36,0.06,8,28),new THREE.MeshBasicMaterial({color:0xef4444}));prepRing.material.userData.noGlow=true;prepRing.visible=false;\n/* [FIX 4] v1.3 組裝前處理（說明書 p.3）：六角長軸插進軸孔用手轉，刮掉塑膠殘屑；屑用固定數量的小方塊重複使用 */\nP.prep=new THREE.Group();\n{const r=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,5.0,6),mats.shaft);r.rotation.x=Math.PI/2;P.prep.add(r);P.prep.userData.rod=r;\n const cg=new THREE.BoxGeometry(0.07,0.05,0.05),cm=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.6});P.prep.userData.chips=[];\n for(let i=0;i<8;i++){const c=new THREE.Mesh(cg,cm);P.prep.add(c);P.prep.userData.chips.push(c);}}\nfor(const k in P)root.add(P[k]);\nroot.add(prepRing);const prepLbl=label('');prepLbl.classList.add('must');prepLbl.style.display='none';\n\n/* ---------- 四種模式與步驟 ---------- */\nconst MODES={\n  S1:{n:'S1 高速',d:'最高轉速｜最低扭力',h1:'long',late:true},\n  S2:{n:'S2 中速',d:'中等轉速｜中等扭力',h1:'short',late:true},\n  S3:{n:'S3 低速',d:'較低轉速｜較高扭力',h1:'long',late:false},\n  S4:{n:'S4 超低速',d:'最低轉速｜最高扭力',h1:'short',late:false}\n};\nconst SH={long:{n:'六角長軸',len:9.0},short:{n:'六角短軸',len:3.3}};\nlet mode='S1',STEPS=[],step=0,anim=0,playing=false,playT=0,spin=false,spinAng=0;\n/* 每個零件的關鍵位置：[步驟, 位置, 旋轉] ；第一個關鍵步驟之前不顯示 */\nlet KF={};\nfunction V(x,y,z){return new THREE.Vector3(x,y,z);}\nfunction buildMode(m){\n  mode=m;const M=MODES[m];const lenA=SH[M.h1].len,lenB=SH[M.h1==='long'?'short':'long'].len;\n  const hexSlot=M.late?SLOT_IN:SLOT_OUT,rSlot=M.late?SLOT_OUT:SLOT_IN;\n  /* 軸長、齒輪在軸上的位置 */\n  const setShaft=(g,len,z)=>{g.userData.rod.scale.y=len;g.userData.len=len;g.userData.rod.position.z=1.25-z;};\n  setShaft(P.shaftA,lenA,hexSlot);setShaft(P.shaftB,lenB,hexSlot+DZ2);\n  const nmA=SH[M.h1].n,nmB=SH[M.h1==='long'?'short':'long'].n;\n  const S=[];\n  S.push({must:1,t:'組裝前：刮軸孔殘屑',d:'新外蓋的軸孔裡常有塑膠殘屑、毛邊。把六角長軸插進外蓋 L 的孔 1、孔 2（外蓋 R 的孔 3、孔 4 也一樣），用手來回轉幾圈，讓六角軸的稜角把殘屑刮掉，再把碎屑倒乾淨。4 個孔都要做。',w:'只能用手轉，不要用電鑽或電動工具，軸孔會被擴大、軸會晃（說明書 p.3）。屑清乾淨，最後才上油。'});\n  S.push({t:'安裝六角孔齒輪',d:'兩顆紅色六角孔齒輪，分別套進六角長軸和六角短軸的中央。'});\n  S.push({t:'認出外蓋 L',d:'拿出標有「1、2」的透明外蓋 L，照說明書 p.7 的方向放好：孔 2 在上、孔 1 在下，馬達座在左下。'});\n  if(M.late){\n    S.push({t:nmA+' 插孔 1',d:'把'+nmA+'插進外蓋 L 的「孔 1」。',w:'齒輪凸面要朝外。'});\n    S.push({t:nmB+' 插孔 2',d:'把'+nmB+'插進外蓋 L 的「孔 2」，齒輪凸面方向一致。'});\n    S.push({t:'圓孔齒輪套上孔 1 的軸',d:'拿一顆白色圓孔齒輪，凸面朝外，套進孔 1 的'+nmA+'（後裝：套在外側）。'});\n    S.push({t:'圓孔齒輪套上孔 2 的軸',d:'另一顆圓孔齒輪，凸面朝外，套進孔 2 的'+nmB+'。',w:'轉轉看六角長軸，四顆齒輪都要轉得順。'});\n  }else{\n    S.push({t:'圓孔齒輪先放孔 1',d:'拿一顆白色圓孔齒輪，凸面朝外，放在外蓋 L「孔 1」的位置（先放）。',w:'用手指輕輕扶住，軸穿過去之前不要讓它倒。'});\n    S.push({t:'圓孔齒輪先放孔 2',d:'另一顆圓孔齒輪，凸面朝外，放在「孔 2」的位置。',w:'一樣用手指扶住。'});\n    S.push({t:nmA+' 穿過齒輪插孔 1',d:'確認凸面朝外，'+nmA+'穿過第一顆圓孔齒輪，插進「孔 1」。'});\n    S.push({t:nmB+' 穿過齒輪插孔 2',d:nmB+'穿過第二顆圓孔齒輪，插進「孔 2」。',w:'轉轉看六角長軸，四顆齒輪都要轉得順。'});\n  }\n  S.push({t:'蝸桿齒輪裝上馬達',d:'蝸桿插進馬達軸心，末端和馬達外殼之間留 2–3 mm。',w:'方向不能反：長方形凸起（黃色）朝馬達。'});\n  S.push({t:'馬達裝進外蓋 L 尾端',d:'馬達銅片朝外，定位在外蓋 L 尾端的馬達座。'});\n  S.push({t:'蓋上外蓋 R',d:'對齊所有定位孔和軸，把標有「3、4」的外蓋 R 合上。'});\n  S.push({t:'鎖 3 顆自攻螺絲',d:'用十字起子鎖進 1、2、3 號孔。',w:'鎖到外蓋密合、螺絲頭和表面齊平就停，太大力會崩牙或壓住齒輪。'});\n  S.push({t:'裝曲柄',d:'兩支曲柄套進六角長軸兩端。完成 '+M.n+'（'+M.d+'）。'});\n  S.push({t:'上油（保養）',d:'針車油一小滴：外蓋 L 孔 1、2（最關鍵）、外蓋 R 孔 3、4、蝸桿和齒輪接觸面。',w:'不要太多，也不要讓油流進六角孔。',oil:true});\n  STEPS=S;\n  /* 關鍵位置 */\n  const zA=hexSlot,zB=hexSlot+DZ2;\n  const aPark=V(6.0,0.6,-3.2),bPark=V(8.4,2.0,-3.2);   /* 先在旁邊把齒輪套上軸 */   /* 先放在桌上 */\n  KF={\n    shaftA:[[0,aPark],[M.late?2:4,V(H1[0],H1[1],zA)]],\n    shaftB:[[0,bPark],[M.late?3:5,V(H2[0],H2[1],zB)]],\n    coverL:[[1,V(0,0,0)]],\n    roundA:M.late?[[4,V(H1[0],H1[1],rSlot)]]:[[2,V(H1[0],H1[1],rSlot)]],\n    roundB:M.late?[[5,V(H2[0],H2[1],rSlot+DZ2)]]:[[3,V(H2[0],H2[1],rSlot+DZ2)]],\n    motor:[[6,V(-4.6,-0.6,1.25)],[7,V(0.0,-0.6,1.25)]],   /* 馬達沿自己的軸，從齒輪盒後方（左邊）推進馬達座 */\n    worm:[[6,V(-4.25,-0.6,1.25)],[7,V(0.3,-0.6,1.25)]],\n    coverR:[[8,V(0,0,0)]],\n    screws:[[9,V(0,0,0)]],\n    crankA:[[10,V(H(M).x,H(M).y,1.25-SH.long.len/2-0.1)]],\n    crankB:[[10,V(H(M).x,H(M).y,1.25+SH.long.len/2+0.1)]]\n  };\n  /* 進場方向（第一次出現時從哪裡飛進來） */\n  ENTER={coverL:V(0,0,4),roundA:V(0,0,4),roundB:V(0,0,4),coverR:V(0,0,5),screws:V(0,0,3),crankA:V(0,0,-3),crankB:V(0,0,3),motor:V(0,0,4),worm:V(1.5,0,0),shaftA:V(0,0,4),shaftB:V(0,0,4)};\n  for(const k in KF)KF[k].forEach(f=>f[0]+=1);   /* 前面多了「組裝前」一步，其他步驟往後一格 */\n  KF.coverL.unshift([0,V(0,0,0)]);KF.prep=[[0,V(H1[0],H1[1],0.8)],[1,null]];ENTER.prep=V(0,0,4);\n  KF.coverR.unshift([0,V(R_OFF,0,0)],[1,null]);   /* [FIX 5] 組裝前：外蓋 R 放在旁邊，孔 3、4 也實際示範 */\n  setStep(0,true);renderSteps();renderModes();newOrder();\n}\nlet ENTER={};const LIFT={shaftA:true,shaftB:true};\nfunction H(M){return M.h1==='long'?{x:H1[0],y:H1[1]}:{x:H2[0],y:H2[1]};}   /* 曲柄裝在長軸上 */\nfunction kfAt(k,s){const L=KF[k];let cur=null;for(const f of L)if(f[0]<=s)cur=f;return cur;}\nfunction prevPos(k,s){const L=KF[k];let prev=null;for(const f of L)if(f[0]<s)prev=f;return prev;}\nconst ease=t=>t<0?0:t>1?1:t*t*(3-2*t);\nfunction poseParts(){\n  const a=ease(anim);\n  for(const k in KF){\n    const f=kfAt(k,step);const o=P[k];\n    if(!f||!f[1]){o.visible=false;continue;}\n    o.visible=true;let pos=f[1].clone();\n    if(f[0]===step&&a<1){const pv0=prevPos(k,step),pv=pv0&&pv0[1]?pv0:null;\n      if(pv&&LIFT[k]){const up=f[1].clone().add(V(0,0,4.5));pos=a<0.5?pv[1].clone().lerp(up,a*2):up.lerp(f[1],(a-0.5)*2);}   /* 軸：先拿到孔的正上方，再直直往下插 */\n      else{const from=pv?pv[1].clone():f[1].clone().add(ENTER[k]||V(0,0,3));pos=from.lerp(f[1],a);}}\n    o.position.copy(pos);\n  }\n  /* 這一步的零件發亮 */\n  for(const k in KF){const f=kfAt(k,step);setGlow(P[k],!!(f&&f[0]===step));}\n  oilGroup.visible=STEPS[step]&&STEPS[step].oil||showOil;\n}\nconst glowMats=new Map();\nfunction setGlow(obj,on){obj.traverse(m=>{if(!m.isMesh||(m.material.userData&&m.material.userData.noGlow))return;if(on){if(!glowMats.has(m)){glowMats.set(m,m.material);const c=m.material.clone();c.emissive=new THREE.Color(0x0e7490);c.emissiveIntensity=0.9;m.material=c;}}else if(glowMats.has(m)){m.material.dispose();m.material=glowMats.get(m);glowMats.delete(m);}});}\nfunction setStep(s,instant){const was=step;step=Math.max(0,Math.min(STEPS.length-1,s));prepT=0;camFollow=step===0;if(was===0&&step!==0&&typeof orbitDefault==='function')orbitDefault();anim=instant?1:0;poseParts();renderSteps();caption();}\nfunction caption(){const S=STEPS[step];$('cap').innerHTML=`<b>${MODES[mode].n}｜Step ${step+1}/${STEPS.length}<\/b> `+(S.must?'<span class=\"badge\">必做・關鍵<\/span>':'')+`${S.t}：${S.d}`+(S.w?`<span class=\"w\">⚠ ${S.w}<\/span>`:'');}\nfunction renderSteps(){\n  const box=$('steps');box.innerHTML='';\n  STEPS.forEach((S,i)=>{const d=document.createElement('div');d.className='step'+(i===step?' on':'')+(i<step?' done':'')+(S.must?' must':'');\n    d.innerHTML=`<b>${i+1}<\/b>`+(S.must?'<span class=\"badge\">必做<\/span>':'')+`${S.t}<div class=\"small\">${S.d}<\/div>`+(S.w?`<span class=\"warn\">⚠ ${S.w}<\/span>`:'');d.onclick=()=>{playing=false;updPlay();setStep(i);};box.appendChild(d);});\n}\nfunction renderModes(){\n  const box=$('modes');box.innerHTML='';\n  for(const k in MODES){const b=document.createElement('button');b.className='btn'+(k===mode?' on':'');b.innerHTML=`${MODES[k].n}<small>${MODES[k].d.split('｜')[0]}<\/small>`;b.onclick=()=>{playing=false;updPlay();buildMode(k);toast(MODES[k].n+'：長軸插孔 '+(MODES[k].h1==='long'?'1':'2')+'，圓孔齒輪'+(MODES[k].late?'後裝':'先放'));};box.appendChild(b);}\n  for(const k in MODES)$('m-'+k).classList.toggle('on',k===mode);\n  $('qMode').textContent=MODES[mode].n;\n}\n\n/* ---------- 上油點 ---------- */\nconst oilGroup=new THREE.Group();root.add(oilGroup);\nconst OIL=[\n  {n:'外蓋 L 孔 1',p:V(H1[0],H1[1],ZL-0.42),key:1},\n  {n:'外蓋 L 孔 2',p:V(H2[0],H2[1],ZL-0.42),key:1},\n  {n:'外蓋 R 孔 3',p:V(H1[0],H1[1],ZR+0.42)},\n  {n:'外蓋 R 孔 4',p:V(H2[0],H2[1],ZR+0.42)},\n  {n:'蝸桿接觸面',p:V(0.75,-0.3,1.25)}\n];\nconst dropGeo=new THREE.SphereGeometry(0.16,14,10);dropGeo.scale(1,1,1.35);\nconst dropMat=new THREE.MeshStandardMaterial({color:0x22c55e,emissive:0x166534,emissiveIntensity:.8,transparent:true,opacity:.92});\nOIL.forEach(o=>{const m=new THREE.Mesh(dropGeo,dropMat);m.position.copy(o.p);oilGroup.add(m);o.mesh=m;o.lbl=label('🛢 '+o.n+(o.key?'（最關鍵）':''),true);});\nlet showOil=false;\n/* 練習 2 的點擊熱區（看不見的球）：5 個要上油、4 個不要 */\nconst HOT=[\n  ...OIL.map((o,i)=>({n:o.n,p:o.p.clone(),ok:true,i})),\n  {n:'六角孔齒輪中間的六角孔',p:V(H1[0],H1[1],1.0),ok:false,why:'油流進六角孔，軸會左右滑動，機構卡住（p.34）。'},\n  {n:'馬達後面的銅片',p:V(MOTOR_TERM.x,-0.6+MOTOR_TERM.y,1.25),ok:false,why:'銅片是接電線的地方，不用上油；沾油還會沾灰塵。'},\n  {n:'自攻螺絲',p:V(SCREW_POS[0][0],SCREW_POS[0][1],ZR+WALL+0.1),ok:false,why:'螺絲不用上油，鎖到齊平就好。'},\n  {n:'齒輪外圈整圈塗滿',p:V(H2[0]+0.9,H2[1]+0.3,1.6),ok:false,why:'不要塗滿，油太多會沾灰塵、加速磨耗；只滴蝸桿接觸面。'}\n];\nconst hotMat=new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false});\nHOT.forEach(h=>{h.mesh=new THREE.Mesh(new THREE.SphereGeometry(0.42,10,8),hotMat);h.mesh.position.copy(h.p);h.mesh.userData.hot=h;root.add(h.mesh);h.mesh.visible=false;});\nlet oilQuiz=null;\nfunction startOilQuiz(){\n  playing=false;updPlay();setStep(STEPS.length-2,true);showOil=false;oilGroup.visible=false;\n  oilQuiz={found:new Set(),wrong:0};HOT.forEach(h=>h.mesh.visible=true);\n  OIL.forEach(o=>o.mesh.visible=false);\n  $('oilRes').innerHTML='在 3D 畫面點出要上油的地方（0 / 5）。';toast('點出 5 個要上油的地方');\n  if(innerWidth<1024)stage.scrollIntoView({behavior:'smooth'});\n}\nfunction oilClick(h){\n  if(!oilQuiz)return;\n  if(h.ok){if(!oilQuiz.found.has(h.i)){oilQuiz.found.add(h.i);OIL[h.i].mesh.visible=true;oilGroup.visible=true;toast('✔ '+h.n+(OIL[h.i].key?'：最關鍵的潤滑位置':''));}}\n  else{oilQuiz.wrong++;toast('✘ '+h.n+'：'+h.why);}\n  const n=oilQuiz.found.size;\n  $('oilRes').innerHTML=`找到 <b class=\"ok\">${n} / 5<\/b>，點錯 <b class=\"bad\">${oilQuiz.wrong}<\/b> 次。`;\n  if(n===5){$('oilRes').innerHTML+=` <span class=\"ok\">全部找到了！<\/span>${oilQuiz.wrong?'再練一次，試試看一次都不點錯。':'一次都沒點錯，很棒！'}`;oilQuiz=null;HOT.forEach(x=>x.mesh.visible=false);showOil=true;setTimeout(()=>toast('全部找到！記得：每點一小滴，不要流進六角孔'),1600);}\n}\n\n/* ---------- 練習 1：排順序 ---------- */\n/* [FIX 5] 練習 2：刮軸孔觀念題 */\nconst PREP_Q=[\n  {q:'新外蓋的軸孔裡有塑膠殘屑、毛邊，組裝前要怎麼處理？',o:[['把六角長軸插進孔裡，用手來回轉幾圈刮掉，再把屑倒乾淨',1,'對！六角軸的稜角剛好可以把殘屑刮掉（說明書 p.3）。'],['用電鑽裝鑽頭把孔鑽大一點',0,'不行：軸孔被擴大，軸會晃、齒輪咬不準。'],['直接滴油，讓它自己變順',0,'不行：屑和油混在一起變黏泥，反而更緊。先刮、清乾淨，最後才上油。'],['不用管，組起來轉一轉就好',0,'殘屑會卡住軸，轉不順、耗電，馬達也容易燒。']]},\n  {q:'要刮哪幾個孔？',o:[['只刮外蓋 L 的孔 1、2',0,'外蓋 R 的孔 3、4 也是軸的摩擦面，一樣要刮。'],['外蓋 L 孔 1、2 和外蓋 R 孔 3、4，4 個都要',1,'對！4 個軸孔都要刮。'],['只刮會卡的那個孔',0,'組裝前先全部刮，比組好再拆開省時間。']]},\n  {q:'刮孔和上油，哪個先？',o:[['先刮孔、把屑倒乾淨，組好最後才上油',1,'對！順序是：刮孔 → 組裝 → 上油。'],['先上油再刮，比較好刮',0,'油會把屑黏在孔裡，倒不出來。']]}\n];\nfunction renderPrepQ(){const box=$('prepQ');box.innerHTML='';let ok=0;\n  PREP_Q.forEach((Q,qi)=>{const p=document.createElement('div');p.className='qq';p.textContent=(qi+1)+'. '+Q.q;box.appendChild(p);\n    const o=document.createElement('div');o.className='qopt';const fb=document.createElement('div');fb.className='small';\n    Q.o.slice().sort(()=>Math.random()-0.5).forEach(op=>{const b=document.createElement('button');b.className='btn';b.textContent=op[0];\n      b.onclick=()=>{if(o.dataset.done)return;b.classList.add(op[1]?'right':'wrong');fb.innerHTML=(op[1]?'<span class=\"ok\">✔ <\/span>':'<span class=\"bad\">✘ <\/span>')+op[2];\n        if(op[1]){o.dataset.done=1;ok++;if(ok===PREP_Q.length){fb.innerHTML+=' <span class=\"ok\">全部答對！<\/span>';setStep(0,true);toast('記住：4 個孔都要刮，用手轉，不用電鑽');}}};o.appendChild(b);});\n    box.appendChild(o);box.appendChild(fb);});\n}\nlet ordState=null;\nfunction newOrder(){\n  const idx=STEPS.map((s,i)=>i).filter(i=>!STEPS[i].oil);\n  const sh=idx.slice().sort(()=>Math.random()-0.5);\n  ordState={next:0,wrong:0,total:idx.length};\n  const box=$('ord');box.innerHTML='';$('ordDone').innerHTML='';\n  sh.forEach(i=>{const b=document.createElement('button');b.className='btn';b.textContent=STEPS[i].t;b.onclick=()=>{\n    if(i===ordState.next){b.classList.add('used');b.textContent=(i+1)+'. '+STEPS[i].t;ordState.next++;setStep(i,false);\n      if(ordState.next===ordState.total){$('ordDone').innerHTML=`<span class=\"ok\">完成！<\/span> ${MODES[mode].n} 共 ${ordState.total} 步，點錯 ${ordState.wrong} 次。換一個速度模式再練一次，注意圓孔齒輪「先放」和「後裝」的差別。`;}\n    }else{ordState.wrong++;toast('還不是這一步。下一步是第 '+(ordState.next+1)+' 步'+(ordState.next===0?'（提示：第 1 步是組裝前必做的刮軸孔）':ordState.next>=3&&ordState.next<=6?'（提示：這種模式圓孔齒輪是「'+(MODES[mode].late?'後裝':'先放')+'」）':''));}\n  };box.appendChild(b);});\n}\n\n/* ---------- 相機（自寫軌道，r128 沒有 OrbitControls） ---------- */\nconst orbit={th:0.55,ph:0.95,r:15,t:V(0.8,4.6,-0.8)};\nfunction orbitDefault(){\n  const portrait=stage.clientHeight>stage.clientWidth;\n  root.updateMatrixWorld(true);orbit.t.copy(root.localToWorld(V(0.5,0.9,1.25)));\n  if(VIEW==='flat'){orbit.th=0.55;orbit.ph=0.95;}else{orbit.th=0.62;orbit.ph=1.12;}\n  orbit.r=portrait?22:17.5;if(portrait)orbit.t.y+=1.2;\n}\nfunction setView(v){\n  VIEW=v;\n  if(v==='flat'){root.rotation.set(-Math.PI/2,0,0);root.position.set(0,3.6,0);}else{root.rotation.set(0,0,0);root.position.set(0,2.7,-1.25);}\n  document.querySelectorAll('#views .btn').forEach(b=>b.classList.toggle('on',b.dataset.v===v));orbitDefault();\n}\norbitDefault();\nconst ptrs=new Map();let pinch0=0,down=null;\nconst cv=renderer.domElement,ray=new THREE.Raycaster(),ndc=new THREE.Vector2();\ncv.addEventListener('pointerdown',e=>{camFollow=false;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture(e.pointerId);down={x:e.clientX,y:e.clientY,t:performance.now()};\n  if(ptrs.size===2){const a=[...ptrs.values()];pinch0=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}});\ncv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;\n  if(ptrs.size===1){orbit.th-=dx*0.007;orbit.ph=Math.max(0.15,Math.min(2.9,orbit.ph-dy*0.006));}\n  else if(ptrs.size===2){const a=[...ptrs.values()];const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);if(pinch0>0)orbit.r=Math.max(5,Math.min(40,orbit.r*pinch0/d));pinch0=d;}});\nconst pEnd=e=>{\n  if(down&&ptrs.size===1&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<6&&performance.now()-down.t<450)clickAt(e);\n  ptrs.delete(e.pointerId);if(ptrs.size<2)pinch0=0;down=null;};\ncv.addEventListener('pointerup',pEnd);cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);down=null;});\ncv.addEventListener('wheel',e=>{e.preventDefault();orbit.r=Math.max(5,Math.min(40,orbit.r*(e.deltaY>0?1.1:0.9)));},{passive:false});\ncv.addEventListener('dblclick',orbitDefault);\nfunction clickAt(e){\n  if(!oilQuiz)return;\n  const rc=cv.getBoundingClientRect();ndc.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);ray.setFromCamera(ndc,camera);\n  const hits=ray.intersectObjects(HOT.map(h=>h.mesh));\n  if(hits.length)oilClick(hits[0].object.userData.hot);else toast('這裡不用上油，再找找看');\n}\n\n/* ---------- UI ---------- */\nlet toastT=0;function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';toastT=2.8;}\nfunction updPlay(){$('bPlay').textContent=playing?'⏸ 暫停':'▶ 自動播放';}\n$('bPrev').onclick=()=>{playing=false;updPlay();setStep(step-1,true);};\n$('bNext').onclick=()=>{playing=false;updPlay();setStep(step+1);};\n$('bPlay').onclick=()=>{playing=!playing;if(playing&&step>=STEPS.length-1)setStep(0,true);playT=0;updPlay();};\n$('bSpin').onclick=()=>{spin=!spin;$('bSpin').classList.toggle('on',spin);if(spin&&step<6)toast('要裝到第 7 步（四顆齒輪都裝好）才轉得起來');};\n$('bShowOil').onclick=()=>{showOil=!showOil;$('bShowOil').textContent=showOil?'隱藏上油位置':'顯示上油位置';if(showOil){OIL.forEach(o=>o.mesh.visible=true);setStep(STEPS.length-1,true);}poseParts();};\n$('bGoQuizOil').onclick=()=>{document.querySelector('#tabs button[data-t=\"quiz\"]').click();startOilQuiz();};\n$('bOilQuiz').onclick=startOilQuiz;$('bOrdNew').onclick=newOrder;$('bPrepQ').onclick=renderPrepQ;renderPrepQ();\ndocument.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{\n  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));\n  document.querySelectorAll('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.t));\n  if(b.dataset.t==='oil'){showOil=true;$('bShowOil').textContent='隱藏上油位置';OIL.forEach(o=>o.mesh.visible=true);setStep(STEPS.length-1,true);}\n});\nwindow.addEventListener('keydown',e=>{if(e.code==='ArrowRight'){$('bNext').click();}else if(e.code==='ArrowLeft'){$('bPrev').click();}else if(e.code==='Space'){e.preventDefault();$('bPlay').click();}});\n\n/* ---------- 主迴圈 ---------- */\nfunction resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}\nwindow.addEventListener('resize',()=>{resize();orbitDefault();});\nconst clock=new THREE.Clock();const tmpV=new THREE.Vector3();\nfunction frame(dt){\n  if(anim<1&&!window.__freeze){anim=Math.min(1,anim+dt/1.1);poseParts();}\n  if(playing){playT+=dt;if(anim>=1&&playT>3.2){playT=0;if(step<STEPS.length-1)setStep(step+1);else{playing=false;updPlay();}}}\n  /* 組裝前：六角軸在孔 1、孔 2 輪流來回轉，殘屑從孔口掉出來 */\n  /* [FIX 5] 組裝前：孔 1→2→3→4 輪流示範；六角軸插進去、用手來回轉、碎屑掉出孔口、拔出；鏡頭跟著放大孔口 */\n  prepRing.visible=false;prepLbl.style.display='none';\n  if(step===0&&P.prep.visible&&anim>=1){\n    if(!window.__freeze)prepT+=dt;\n    const CYC=3.2,hi=Math.floor(prepT/CYC)%4,u=(prepT%CYC)/CYC,h=PREP_HOLES[hi],sg=h.R?1:-1;\n    const ins=u<0.18?u/0.18:u>0.85?(1-u)/0.15:1;   /* 插入 → 轉 → 拔出 */\n    const zIn=h.R?1.7:0.8;P.prep.position.set(h.x,h.y,zIn+sg*(1-ease(ins))*2.6);\n    P.prep.userData.rod.rotation.y=(u>0.18&&u<0.85)?Math.sin(prepT*6)*1.3:0;\n    P.prep.userData.chips.forEach((c,i)=>{const v=((prepT*0.9+i/8)%1);const on=u>0.25&&u<0.95;c.visible=on;const a=i*2.4;\n      c.position.set(Math.cos(a)*0.24*(1+v*0.6),Math.sin(a)*0.24-v*v*2.2,sg*(0.95+v*0.6)-(h.R?0.0:0));c.rotation.set(v*9,i,v*5);});\n    const pulse=1+Math.sin(prepT*7)*0.12;prepRing.visible=true;prepRing.scale.set(pulse,pulse,pulse);prepRing.position.set(h.x,h.y,h.R?ZR+WALL+0.06:ZL-WALL-0.06);\n    prepRing.getWorldPosition(tmpV);const wp=tmpV.clone();\n    if(camFollow){orbit.t.lerp(wp,Math.min(1,dt*3));const rT=(stage.clientHeight>stage.clientWidth)?12:9.5;orbit.r+=(rT-orbit.r)*Math.min(1,dt*2.5);\n      const thT=h.R?0.5:-2.5;let d=thT-orbit.th;d=Math.atan2(Math.sin(d),Math.cos(d));orbit.th+=d*Math.min(1,dt*2.2);}\n    const rc0=cv.getBoundingClientRect();wp.project(camera);\n    if(wp.z<1){prepLbl.style.display='block';prepLbl.textContent='🔧 刮 '+h.n+'：用手轉，不用電鑽';prepLbl.style.left=((wp.x+1)/2*rc0.width)+'px';prepLbl.style.top=((1-wp.y)/2*rc0.height)+'px';}\n  }\n  /* 轉轉看：裝到第 7 步以後齒輪才轉；相鄰的軸反方向轉 */\n  if(spin&&step>=6){spinAng+=dt*2.2;P.shaftA.rotation.z=spinAng;P.shaftB.rotation.z=-spinAng*0.7;P.roundA.rotation.z=-spinAng*1.6;P.roundB.rotation.z=spinAng*1.1;P.worm.rotation.x=spinAng*6;}\n  const ph=performance.now()/1000;\n  OIL.forEach((o,i)=>{o.mesh.position.z=o.p.z+Math.sin(ph*3+i)*0.06;});\n  camera.position.set(orbit.t.x+orbit.r*Math.sin(orbit.ph)*Math.sin(orbit.th),orbit.t.y+orbit.r*Math.cos(orbit.ph),orbit.t.z+orbit.r*Math.sin(orbit.ph)*Math.cos(orbit.th));\n  camera.lookAt(orbit.t);\n  const rc=cv.getBoundingClientRect();\n  OIL.forEach(o=>{const vis=oilGroup.visible&&o.mesh.visible;if(!vis){o.lbl.style.display='none';return;}o.mesh.getWorldPosition(tmpV);tmpV.project(camera);if(tmpV.z>1){o.lbl.style.display='none';return;}o.lbl.style.display='block';o.lbl.style.left=((tmpV.x+1)/2*rc.width)+'px';o.lbl.style.top=((1-tmpV.y)/2*rc.height)+'px';});\n  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.display='none';}\n}\nfunction animate(){requestAnimationFrame(animate);let dt=clock.getDelta();if(dt>0.1)dt=0.1;frame(dt);renderer.render(scene,camera);}\ndocument.querySelectorAll('#views .btn').forEach(b=>b.onclick=()=>setView(b.dataset.v));\nbuildMode('S1');resize();setView('manual');animate();\nwindow.__gb={setView,setAnim(a){anim=a;poseParts();},orbit,camera,setStep,buildMode,startOilQuiz,oilClick,HOT,get step(){return step;},get STEPS(){return STEPS;},P,frame,newOrder};\n<\/script>\n<\/body>\n<\/html>\n";
+let gearFrame=null;
+function openGearbox(){
+  document.getElementById('mGear').classList.add('on');clearKeys();
+  const md=(EV==='three'?S.three.gear:S.robot.gear)||'S2';
+  if(!gearFrame){gearFrame=document.createElement('iframe');gearFrame.title='齒輪盒組裝與上油';gearFrame.style.cssText='width:100%;height:100%;border:0;border-radius:8px';gearFrame.srcdoc=GEARBOX_HTML;document.getElementById('gearHost').appendChild(gearFrame);}
+  let n=0;const go=()=>{try{const g=gearFrame.contentWindow.__gb;if(g){g.buildMode(md);return;}}catch(e){}if(++n<60)setTimeout(go,150);};go();
+}
+document.getElementById('bGearbox').onclick=openGearbox;
+document.getElementById('bGearClose').onclick=()=>document.getElementById('mGear').classList.remove('on');
+/* ---------- 初始化 ---------- */
+Object.assign(S.robot,ls.get('qd_robot2',{}));
+if(!ls.get('qd_v27',false)){Object.assign(S.robot,{bh:0.10,so:0.045});ls.set('qd_v27',true);ls.set('qd_robot2',S.robot);}   /* [FIX 17] 升級一次改成製作簡報的滾刷尺寸 */
+if(!ls.get('qd_v19',false)){Object.assign(S.robot,{L:0.25,so:0.02,W:0.20,sw:0.17,gear:'S2',bGear:'S1',dGear:'S4'});ls.set('qd_v19',true);ls.set('qd_robot2',S.robot);}   /* [FIX 15] 升級一次改成製作書尺寸 */
+if(!GEAR[S.robot.gear])S.robot.gear='S2';if(S.robot.gear==='fast')S.robot.gear='S1';if(S.robot.gear==='std')S.robot.gear='S2';if(S.robot.gear==='torque')S.robot.gear='S3';
+/* [FIX 9] 舊版存過「雙搖桿」設定的裝置，升級後統一改成戰車式一次（之後仍可自己切換） */
+if(!ls.get('qd_ctl_v14',false)){S.robot.ctl='tank';ls.set('qd_ctl_v14',true);ls.set('qd_robot2',S.robot);}Object.assign(S.geo,ls.get('qd_geo',{}));
+syncGeoUI();applyGeo();
+refreshPresetOptions();
+syncRobotUI();updCtlTags();buildRobot();
+loadPreset('y2026');
+buildThree();buildRobot3();sync3UI();
+updInspect();renderCards();renderQuiz();
+document.getElementById('tBrush').classList.toggle('on',S.brushOn);
+{const h=(location.hash||'').replace('#','');setEvent(h==='three'||h==='sweep'?h:ls.get('pt_ev','sweep'));}
+resize();camPos.set(0,2,2);
+animate();
+/* 測試用掛勾 */
+window.__qd={S,R,balls,startDemo,DEMO_FULL,DEMO_COLLECT,DEMO_DUMP,frame,startRun,endRun,aliveBalls,openCard,toFree,loadPreset,drawLots,setEvent,TPR,tpBalls,tpStats:()=>tpStats,T3,refill3,solvePow,slotsFilled,DEMO3_FULL,DEMO3_SHOT,get EV(){return EV;}};
+</script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!doctype html><html lang="zh-Hant"><head>
+<script>/* 研發站橋接：讓「頁內分頁切換、下載、列印」在整合網站裡也能用。
+   線上版（ONLINE=true）的瀏覽框不准直接下載和列印，所以改請外層網站代為存檔；列印改成 A4 1:1 PDF。 */
+(()=>{
+const ONLINE=false;
+const $=i=>document.getElementById(i);
+let ev='';
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data)return;
+  if(e.data.ptEv&&window.__qd){if(window.__qd.EV!==e.data.ptEv)window.__qd.setEvent(e.data.ptEv);ev=e.data.ptEv;}
+  if(e.data.ptTab){   /* 直接開某個分頁：先關掉開場和說明，手機把面板打開 */
+    if($('intro')&&!$('intro').classList.contains('hidden')&&$('btnStart'))$('btnStart').click();
+    if($('help'))$('help').classList.add('hidden');
+    if($('panel')&&$('panel').classList.contains('closed')&&$('btnPanel'))$('btnPanel').click();
+    const b=document.querySelector('.tabbtn[data-tab="'+e.data.ptTab+'"]');if(b)b.click();
+  }
+});
+/* 在模擬器裡切換清道達人／三分高手時，上方選單跟著換 */
+setInterval(()=>{if(ev&&window.__qd&&window.__qd.EV!==ev){ev=window.__qd.EV;parent.postMessage({ptEvIs:ev},'*');}},400);
+const bytes=url=>{const i=url.indexOf(','),b=url.slice(i+1);
+  if(!/;base64/.test(url.slice(0,i)))return new TextEncoder().encode(decodeURIComponent(b));
+  const s=atob(b),u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k);return u;};
+const click=HTMLAnchorElement.prototype.click;
+/* data: 網址在有些瀏覽器會丟掉中文檔名，一律改用 Blob */
+HTMLAnchorElement.prototype.click=function(){
+  if(!(this.download&&this.href.startsWith('data:')))return click.call(this);
+  if(ONLINE)return send(this.download,bytes(this.href));
+  const type=this.href.slice(5).split(/[;,]/)[0],u=URL.createObjectURL(new Blob([bytes(this.href)],{type}));
+  this.href=u;click.call(this);setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+if(!ONLINE)return;
+function send(filename,data){parent.postMessage({ptSave:{filename,data}},'*');}
+/* 一頁 A4 PDF：300 dpi 圖，頁面固定 210×297 mm，印 100% 就是 1:1 */
+function pdf(jpg,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let n=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);n+=u.length;};
+  const obj=(i,x)=>{off[i]=n;add(i+' 0 obj\n');add(x);};
+  const W=(210/25.4*72).toFixed(3),H=(297/25.4*72).toFixed(3),c='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  obj(4,'<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream\nendobj\n');
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  const out=new Uint8Array(n);let p=0;for(const u of parts){out.set(u,p);p+=u.length;}return out;
+}
+window.open=()=>{let html='';return {document:{write(t){html+=t;},close(){
+  const svg=(html.match(/<svg[\s\S]*?<\/svg>/)||[])[0],name=(html.match(/<title>([^<]*)/)||[])[1]||'製作圖';if(!svg)return;
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    send(name+'.pdf',pdf(bytes(c.toDataURL('image/jpeg',.93)),c.width,c.height));};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}}};};
+addEventListener('DOMContentLoaded',()=>{const b=$('btnFabPrint');if(b)b.textContent='⬇ 下載 PDF（列印用）';});
+})();
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body><title>三分高手活塞砲管</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Share+Tech+Mono&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* 版面：左側 3D 機構（步驟指示、零件標籤、控制列）；右側零件清單（對應工作圖）與重點 */
+:root{--bg:#08100d;--panel:#0f1a16;--panel2:#13221c;--line:#1f3a2f;--fg:#e2efe8;--mut:#8fa99c;--acc:#fb923c;--ok:#4ade80;
+  --f-disp:"Orbitron","Noto Sans TC",sans-serif;--f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;--f-mono:"Share Tech Mono","Noto Sans TC",ui-monospace,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--f-body);font-size:14px;line-height:1.6;margin:0;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 28px}
+.hud{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin-bottom:12px}
+.hud h1{font-family:var(--f-disp);font-size:clamp(17px,2.4vw,22px);margin:0;letter-spacing:.05em}
+.hud h1 b{color:var(--acc)} .hud .ver{font-family:var(--f-mono);color:var(--mut);font-size:13px}
+.hud p{margin:0;color:var(--mut);flex-basis:100%;max-width:82ch}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+@media (max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
+.view{position:relative;height:clamp(340px,64vh,680px);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#163126 0%,#08100d 75%)}
+.view canvas{display:block;width:100%;height:100%;touch-action:none}
+.steps{position:absolute;top:10px;left:10px;display:flex;flex-direction:column;gap:4px;pointer-events:none;max-width:calc(100% - 20px)}
+.steps span{font-size:12.5px;padding:3px 10px;border-radius:6px;background:rgba(8,16,13,.8);border:1px solid var(--line);color:var(--mut)}
+.steps span.on{color:#fff7ed;border-color:var(--acc);background:rgba(154,52,18,.88)}
+.bar{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;pointer-events:none}
+.bar .g{display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:auto}
+.btn{font-family:var(--f-body);font-size:13px;color:var(--fg);background:rgba(15,26,22,.92);border:1px solid var(--line);border-radius:6px;padding:6px 11px;cursor:pointer}
+.btn.on{border-color:var(--acc);color:var(--acc)} .btn.pri{background:#9a3412;border-color:var(--acc);color:#fff7ed;font-weight:700}
+.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tag{position:absolute;transform:translate(-50%,-100%);font-size:11.5px;padding:1px 7px;border-radius:4px;background:rgba(8,16,13,.86);border:1px solid var(--acc);color:var(--fg);pointer-events:none;white-space:nowrap}
+.tag small{color:var(--acc);margin-left:4px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:16px;min-width:0}
+h3{margin:0 0 8px;font-family:var(--f-disp);font-size:12px;letter-spacing:.14em;color:var(--mut);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:5px 4px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:500}
+td.n{font-family:var(--f-mono);white-space:nowrap;font-size:12px}
+td.w{color:var(--acc);white-space:nowrap;font-size:12px}
+ol{margin:0;padding-left:20px} li{margin-bottom:6px} li b{color:var(--acc)}
+.fix{background:#2a1a0c;border:1px solid #7c3f12;border-radius:8px;padding:10px 12px;font-size:13px;color:#fed7aa}
+</style>
+
+<header class="hud">
+  <h1>三分高手 <b>活塞砲管</b></h1><span class="ver">PLUNGER 3D v2.0</span>
+  <p>照「三分高手製作書_活塞砲管新版」的工作圖尺寸建模（仰角 50°、行程 6 cm）。按「分解」看每個零件，按「側板透明」看砲管裡的活塞和閘板怎麼動。</p>
+</header>
+
+<div class="layout">
+  <section>
+    <div class="view" id="view">
+      <canvas id="cv"></canvas>
+      <div class="steps" id="steps"><span>① 上膛：曲柄螺絲勾住勾子，把活塞往後拉</span><span>② 落球：閘板退開彈匣口，球掉到活塞前面</span><span>③ 放開：螺絲轉過頭，從勾子下面滑出</span><span>④ 出射：橡皮筋把活塞彈回，推球出砲口</span><span>⑤ 閘板擋住彈匣口，曲柄轉回來準備下一發</span></div>
+      <div id="tags"></div>
+      <div class="bar">
+        <div class="g"><button class="btn pri" id="bPlay">⏸ 暫停</button><button class="btn" id="bSlow">慢動作</button><button class="btn" id="bExp">分解</button><button class="btn" id="bClear">側板透明</button><button class="btn on" id="bTag">標籤</button></div>
+        <div class="g"><button class="btn on" data-v="o">斜角</button><button class="btn" data-v="s">側視</button><button class="btn" data-v="b">背後</button><button class="btn" data-v="t">上方</button></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="fix"><b>修正：</b>彈匣改成「垂直於砲管」。原本垂直站立的彈匣放在 50° 的砲管上，開口會變成 7.2 cm，比活塞行程 6 cm 還長，閘板擋不住。改成跟砲管垂直後開口剛好 4.3 cm，側板也不用斜切；為了不超過 22 cm，容量約 3 顆。</div>
+    <div>
+      <h3>零件（對應工作圖）</h3>
+      <table>
+        <tr><th>零件</th><th>尺寸 cm</th><th>工作圖</th></tr>
+        <tr><td>砲管底板</td><td class="n">18×4.9</td><td class="w">03</td></tr>
+        <tr><td>砲管側板 ×2</td><td class="n">18×2.5</td><td class="w">03</td></tr>
+        <tr><td>止擋（矽膠管）×2</td><td class="n">長 1</td><td class="w">03</td></tr>
+        <tr><td>活塞頭</td><td class="n">4.1×2.4</td><td class="w">04</td></tr>
+        <tr><td>閘板</td><td class="n">7.0×6.1</td><td class="w">04</td></tr>
+        <tr><td>活塞桿（冰棒棍）</td><td class="n">6.0</td><td class="w">04</td></tr>
+        <tr><td>勾子（冰棒棍）</td><td class="n">4.5</td><td class="w">04</td></tr>
+        <tr><td>側支架 ×2</td><td class="n">底 8、後 5、前 14.5</td><td class="w">04</td></tr>
+        <tr><td>彈匣側板 ×2</td><td class="n">4.9×14</td><td class="w">05</td></tr>
+        <tr><td>彈匣背板</td><td class="n">5.5×11</td><td class="w">05</td></tr>
+        <tr><td>前擋條（冰棒棍）×3</td><td class="n">5.5</td><td class="w">05</td></tr>
+        <tr><td>齒輪盒 S4＋曲柄螺絲</td><td class="n">半徑 3</td><td class="w">組裝</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>看動畫時注意</h3>
+      <ol>
+        <li><b>勾子在砲管外側</b>：活塞桿貼在閘板伸出側板外的那 1.2 cm 下面，所以勾子垂在砲管外面，曲柄也在外面，不用在砲管底板挖槽。</li>
+        <li><b>螺絲怎麼滑脫</b>：螺絲從前下方勾住勾子底端，往上、往後繞半圈把活塞拉 6 cm；轉過最後面之後往下走，就從勾子下端滑出去。</li>
+        <li><b>閘板是關鍵</b>：活塞在前面時，閘板蓋住彈匣口；活塞退到底時，彈匣口剛好在活塞前面，球直接掉到發射位置。</li>
+        <li><b>止擋只擋閘板</b>：矽膠管黏在側板頂端，擋住閘板，活塞就停住，球繼續往前飛。</li>
+      </ol>
+    </div>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+/* ===== 場景（單位 cm；x 車頭方向、y 上、z 左右） ===== */
+const cv=$('cv'),view=$('view');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(32,1,0.5,3000);
+scene.add(new THREE.HemisphereLight(0xe0f5ea,0x1c140c,0.8));
+const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(40,80,60);scene.add(sun);
+const fill=new THREE.DirectionalLight(0xbfe3ff,0.3);fill.position.set(-50,30,-40);scene.add(fill);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:.05},o));
+const MAT={mdf:M(0xc9a26b),mdf2:M(0xb8925c),stick:M(0xf1d9a7),wheel:M(0xa67c4a),gb:M(0xdbe7f5,{transparent:true,opacity:.6}),metal:M(0x9ca3af,{metalness:.6,roughness:.3}),
+  band:M(0xf59e0b,{roughness:.5}),sil:M(0xfb923c,{roughness:.6}),ball:M(0xfff7ed,{roughness:.35}),ballO:M(0xfdba74,{roughness:.35}),floor:M(0x14532d),
+  hook:M(0xef4444),head:M(0x9a6b3a),gate:M(0xd9a35a),batt:M(0x1e3a8a)};
+const wallMats=[]; function wm(c){const m=M(c,{transparent:true,opacity:1});wallMats.push(m);return m;}
+const MW=wm(0xc9a26b), MM=wm(0xc9a26b), MB=wm(0xb8925c);
+const box=(w,h,d,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);return o;};
+const cylZ=(r,l,m,x=0,y=0,z=0,seg=32)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,l,seg),m);o.rotation.x=Math.PI/2;o.position.set(x,y,z);return o;};
+const cylX=(r,l,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,l,16),m);o.rotation.z=Math.PI/2;o.position.set(x,y,z);return o;};
+scene.add(box(260,0.5,160,MAT.floor,50,-0.25,0));
+// 22 cm 限制框（地面虛線）
+{const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-11,0.05,-11),new THREE.Vector3(11,0.05,-11),new THREE.Vector3(11,0.05,11),new THREE.Vector3(-11,0.05,11),new THREE.Vector3(-11,0.05,-11)]);
+ const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:0xfbbf24,dashSize:1,gapSize:0.7}));l.computeLineDistances();scene.add(l);}
+
+/* ===== 車身（三分高手 2024：底板 21×15、前輪 Ø8.5） ===== */
+const car=new THREE.Group();scene.add(car);
+car.add(box(21,0.4,15,MAT.mdf,0,4.8,0));
+for(const z of [8.0,-8.0]){car.add(cylZ(4.25,0.4,MAT.wheel,6,4.25,z,40));}
+for(const z of [5.2,-5.2])car.add(box(4,2.4,3,MAT.gb,6,6.2,z));
+car.add(box(1.2,4.6,6,MAT.stick,-9.5,2.3,0)); // 後腳
+car.add(box(6,1.8,4,MAT.batt,6.5,5.9,0));
+const BX=2.5; // 側支架整組往前移，避免超出 22 cm
+
+/* ===== 側支架（直角梯形，工作圖04） ===== */
+const EL=50*Math.PI/180, ux=Math.cos(EL), uy=Math.sin(EL);
+const brackets=new THREE.Group();car.add(brackets);
+function trap(z){const sh=new THREE.Shape();sh.moveTo(-6+BX,5);sh.lineTo(2+BX,5);sh.lineTo(2+BX,5+14.5);sh.lineTo(-6+BX,10);sh.closePath();
+  const g=new THREE.ExtrudeGeometry(sh,{depth:0.3,bevelEnabled:false});const m=new THREE.Mesh(g,MB);m.position.z=z;return m;}
+brackets.add(trap(2.0));brackets.add(trap(-2.3));
+
+/* ===== 砲管組（局部：x 沿砲管往砲口、y 垂直砲管、z 左右） ===== */
+const barrel=new THREE.Group();barrel.position.set(-6+BX,10,0);barrel.rotation.z=EL;car.add(barrel);
+const L=18;
+const bBase=box(L,0.3,4.9,MAT.mdf,L/2,0.15,0);barrel.add(bBase);
+const wallL=box(L,2.5,0.3,MW,L/2,0.3+1.25,2.3), wallR=box(L,2.5,0.3,MW,L/2,0.3+1.25,-2.3);barrel.add(wallL);barrel.add(wallR);
+for(const z of [2.3,-2.3])barrel.add(cylX(0.35,1.0,MAT.sil,11.55,2.8+0.35,z));          // 止擋
+for(const z of [2.5,-2.5])barrel.add(cylZ(0.18,0.6,MAT.metal,16.5,1.6,z*1.05));            // 橡皮筋螺絲
+// 活塞（頭＋閘板＋桿＋勾）
+const plunger=new THREE.Group();barrel.add(plunger);
+plunger.add(box(0.3,2.6,4.1,MAT.head,11.0-0.15,0.3+1.3,0));
+plunger.add(box(7.0,0.3,6.1,MAT.gate,11.0-3.5,2.9+0.15,0.6));
+plunger.add(box(6.0,0.2,1.0,MAT.stick,3.5,2.8,3.15));
+plunger.add(box(0.2,4.5,1.0,MAT.hook,0.6,2.8-2.25,3.15));
+// 橡皮筋（每幀更新）
+const bands=[];for(const z of [2.55,-2.55]){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(6),3));
+  const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:0xf59e0b}));barrel.add(l);bands.push({l,z});}
+// 彈匣（垂直於砲管，工作圖05）：開口在砲管局部 x 4.85～9.15
+const mag=new THREE.Group();barrel.add(mag);
+const OPEN_X=7.0;
+mag.add(box(4.9,14,0.3,MM,OPEN_X,0.3+7.0,2.6));mag.add(box(4.9,14,0.3,MM,OPEN_X,0.3+7.0,-2.6));
+mag.add(box(0.3,11,5.5,MM,OPEN_X-2.3,3.4+5.5,0));
+for(let i=0;i<3;i++)mag.add(box(0.2,1.0,5.5,MAT.stick,OPEN_X+2.3,6+i*3.6,0));
+// 齒輪盒＋曲柄（在砲管外側）
+const CC=new THREE.Vector3(-2.5,-1.5,4.3), CR=3.0;
+const gbx=box(4.2,3.0,2.6,MAT.gb,CC.x,CC.y,CC.z+1.7);barrel.add(gbx);
+const crank=new THREE.Group();crank.position.copy(CC);barrel.add(crank);
+crank.add(box(CR*2+1.2,0.9,0.3,MAT.stick,0,0,0));crank.add(cylZ(0.35,0.6,MAT.metal,0,0,0.3));
+const pin=cylZ(0.2,1.6,MAT.metal,CR,0,-0.75);crank.add(pin);
+// 球（物件池：0～2 彈匣、3 砲管、4 飛行）
+const balls=[];for(let i=0;i<5;i++){const m=new THREE.Mesh(new THREE.SphereGeometry(2.0,28,18),i===4?MAT.ballO:MAT.ball);scene.add(m);balls.push(m);}
+// 目標箱（示意）
+const tgt=new THREE.Group();scene.add(tgt);tgt.position.set(100,0,0);
+tgt.add(box(0.8,15,40,MAT.mdf,0,7.5,0));tgt.add(box(0.8,30,40,MAT.mdf,12,15,0));for(const z of [-7,7])tgt.add(box(12,15,0.4,MAT.mdf2,6,7.5,z));
+
+/* ===== 分解圖位移 ===== */
+const EXP=[[mag,new THREE.Vector3(0,9,0)],[plunger,new THREE.Vector3(0,6,6)],[crank,new THREE.Vector3(-4,-4,6)],[gbx,new THREE.Vector3(-4,-4,6)],
+  [wallL,new THREE.Vector3(0,0,4)],[wallR,new THREE.Vector3(0,0,-4)],[brackets,new THREE.Vector3(0,-6,0)]];
+EXP.forEach(e=>e.push(e[0].position.clone()));
+let expK=0,expTarget=0;
+
+/* ===== 機構運動 ===== */
+const REV=3.4; // 曲柄一圈秒數（S4）
+let phi=0, s=0, playing=true, slow=1, flyT=-1, wasEng=true, phase=0;
+const tmp=new THREE.Vector3();
+const modA=x=>((x%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+function engaged(a){return a<=Math.PI*1.03||a>=Math.PI*1.94;} // 螺絲從勾子底端前方繞上去，轉過最後面往下滑脫
+function step(dt){
+  phi+=dt*2*Math.PI/REV; const a=modA(phi), eng=engaged(a);
+  if(eng){ s=Math.max(0,Math.min(6,0.4-(CC.x+CR*Math.cos(a)))); }
+  else{ if(wasEng&&s>1)flyT=0; s=Math.max(0,s-dt*600); }
+  wasEng=eng;
+  if(!eng) phase=(s>0.05||(flyT>=0&&flyT<0.3))?3:4;
+  else if(a>Math.PI*0.97&&a<=Math.PI*1.03) phase=2;
+  else if(s>5.2) phase=1; else phase=0;
+}
+const stepEls=[...$('steps').children];
+
+/* ===== 相機 ===== */
+const camS={az:0.85,el:0.28,dist:62,tx:-1,ty:14};
+const VIEWS={o:{az:0.85,el:0.28,dist:62},s:{az:0.001,el:0.04,dist:58},b:{az:2.5,el:0.32,dist:60},t:{az:0.001,el:1.45,dist:62}};
+function placeCam(){const {az,el,dist}=camS;camera.position.set(camS.tx+dist*Math.cos(el)*Math.sin(az),camS.ty+dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));camera.lookAt(camS.tx,camS.ty,0);}
+const ptrs=new Map();let pinch0=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y);}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const p=ptrs.get(e.pointerId);
+  if(ptrs.size===1){camS.az-=(e.clientX-p.x)*0.006;camS.el=Math.min(1.5,Math.max(-0.1,camS.el+(e.clientY-p.y)*0.005));}
+  p.x=e.clientX;p.y=e.clientY;if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0>0)camS.dist=Math.min(300,Math.max(30,camS.dist*pinch0/d));pinch0=d;}vb(null);});
+const endP=e=>{ptrs.delete(e.pointerId);pinch0=0;};cv.addEventListener('pointerup',endP);cv.addEventListener('pointercancel',endP);
+cv.addEventListener('wheel',e=>{e.preventDefault();camS.dist=Math.min(300,Math.max(30,camS.dist*(1+Math.sign(e.deltaY)*0.08)));},{passive:false});
+function vb(v){document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{Object.assign(camS,VIEWS[b.dataset.v]);vb(b.dataset.v);});
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(view);
+
+/* ===== 標籤 ===== */
+const TAGS=[
+ ['砲管','03',()=>barrel.localToWorld(tmp.set(15,3.2,-2.6))],
+ ['止擋','03',()=>barrel.localToWorld(tmp.set(11.6,3.6,2.3))],
+ ['活塞＋閘板','04',()=>plunger.localToWorld(tmp.set(8,3.4,2.5))],
+ ['勾子','04',()=>plunger.localToWorld(tmp.set(0.6,-1.8,3.2))],
+ ['側支架','04',()=>brackets.localToWorld(tmp.set(-1+BX,8,2.2))],
+ ['彈匣','05',()=>mag.localToWorld(tmp.set(OPEN_X,14.6,2.6))],
+ ['曲柄＋螺絲 S4','組裝',()=>crank.localToWorld(tmp.set(0,-1.3,0.4))],
+ ['橡皮筋','',()=>barrel.localToWorld(tmp.set(14,2.2,2.6))]];
+const tagEls=TAGS.map(([t,w])=>{const d=document.createElement('div');d.className='tag';d.innerHTML=t+(w?`<small>${w}</small>`:'');$('tags').appendChild(d);return d;});
+let showTags=true;
+
+/* ===== 控制 ===== */
+$('bPlay').onclick=()=>{playing=!playing;$('bPlay').textContent=playing?'⏸ 暫停':'▶ 播放';};
+$('bSlow').onclick=()=>{slow=slow===1?0.25:1;$('bSlow').classList.toggle('on',slow!==1);};
+$('bExp').onclick=()=>{expTarget=expTarget?0:1;$('bExp').classList.toggle('on',!!expTarget);};
+$('bClear').onclick=()=>{const on=!$('bClear').classList.contains('on');$('bClear').classList.toggle('on',on);wallMats.forEach(m=>{m.opacity=on?0.25:1;m.depthWrite=!on;});};
+$('bTag').onclick=()=>{showTags=!showTags;$('bTag').classList.toggle('on',showTags);};
+
+/* ===== 主迴圈 ===== */
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  let dt=clock.getDelta();if(dt>0.1)dt=0.1; // 每幀只取一次
+  const sdt=dt*slow;
+  if(playing){if(flyT>=0)flyT+=sdt; step(sdt);}
+  expK+=(expTarget-expK)*Math.min(1,dt*5);
+  for(const [o,off,base] of EXP){o.position.copy(base).addScaledVector(off,expK);}
+  plunger.position.x=-s;
+  crank.rotation.z=phi;
+  for(const b of bands){const a=b.l.geometry.attributes.position.array;
+    a[0]=16.5;a[1]=1.6;a[2]=b.z*1.05;a[3]=11.0-s-0.2+plunger.position.x*0+0;a[4]=3.05+plunger.position.y-0;a[5]=b.z*(b.z>0?1.25:1.1);
+    a[3]=11.0-s;b.l.geometry.attributes.position.needsUpdate=true;}
+  // 球
+  const magBase=i=>mag.localToWorld(tmp.set(OPEN_X,3.4+2.0+i*4.05,0)).clone();
+  const eng=engaged(modA(phi)), k=eng&&s>5.2?Math.min(1,(s-5.2)/0.7):0;
+  for(let i=0;i<3;i++){const p0=magBase(i), p1=i===0?barrel.localToWorld(tmp.set(11.0-s+2.0,2.3,0)).clone():magBase(i-1);
+    balls[i].position.copy(p0.lerp(p1,k));}
+  balls[3].visible=false;
+  const b4=balls[4];
+  if(flyT>=0){
+    const v=320,t=flyT,Lr=18-7;
+    if(v*t<Lr){barrel.localToWorld(tmp.set(7+v*t,2.3,0));b4.position.copy(tmp);}
+    else{barrel.localToWorld(tmp.set(18,2.3,0));const tt=t-Lr/v;b4.position.set(tmp.x+v*ux*tt,tmp.y+v*uy*tt-0.5*981*tt*tt,tmp.z);}
+    b4.visible=b4.position.y>1.5; if(flyT>2)flyT=-1;
+  }else b4.visible=false;
+  stepEls.forEach((e,i)=>e.classList.toggle('on',i===phase));
+  placeCam();renderer.render(scene,camera);
+  TAGS.forEach(([,, fn],i)=>{const e=tagEls[i];if(!showTags){e.hidden=true;return;}const p=fn().clone().project(camera);e.hidden=!(p.z<1);
+    e.style.left=((p.x+1)/2*view.clientWidth)+'px';e.style.top=((1-p.y)/2*view.clientHeight)+'px';});
+}
+resize();animate();
+})();
+</script>
+</body></html>

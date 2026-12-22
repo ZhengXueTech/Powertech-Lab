@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<script>/* 研發站橋接：讓「頁內分頁切換、下載、列印」在整合網站裡也能用。
+   線上版（ONLINE=true）的瀏覽框不准直接下載和列印，所以改請外層網站代為存檔；列印改成 A4 1:1 PDF。 */
+(()=>{
+const ONLINE=false;
+const $=i=>document.getElementById(i);
+let ev='';
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data)return;
+  if(e.data.ptEv&&window.__qd){if(window.__qd.EV!==e.data.ptEv)window.__qd.setEvent(e.data.ptEv);ev=e.data.ptEv;}
+  if(e.data.ptTab){   /* 直接開某個分頁：先關掉開場和說明，手機把面板打開 */
+    if($('intro')&&!$('intro').classList.contains('hidden')&&$('btnStart'))$('btnStart').click();
+    if($('help'))$('help').classList.add('hidden');
+    if($('panel')&&$('panel').classList.contains('closed')&&$('btnPanel'))$('btnPanel').click();
+    const b=document.querySelector('.tabbtn[data-tab="'+e.data.ptTab+'"]');if(b)b.click();
+  }
+});
+/* 在模擬器裡切換清道達人／三分高手時，上方選單跟著換 */
+setInterval(()=>{if(ev&&window.__qd&&window.__qd.EV!==ev){ev=window.__qd.EV;parent.postMessage({ptEvIs:ev},'*');}},400);
+const bytes=url=>{const i=url.indexOf(','),b=url.slice(i+1);
+  if(!/;base64/.test(url.slice(0,i)))return new TextEncoder().encode(decodeURIComponent(b));
+  const s=atob(b),u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k);return u;};
+const click=HTMLAnchorElement.prototype.click;
+/* data: 網址在有些瀏覽器會丟掉中文檔名，一律改用 Blob */
+HTMLAnchorElement.prototype.click=function(){
+  if(!(this.download&&this.href.startsWith('data:')))return click.call(this);
+  if(ONLINE)return send(this.download,bytes(this.href));
+  const type=this.href.slice(5).split(/[;,]/)[0],u=URL.createObjectURL(new Blob([bytes(this.href)],{type}));
+  this.href=u;click.call(this);setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+if(!ONLINE)return;
+function send(filename,data){parent.postMessage({ptSave:{filename,data}},'*');}
+/* 一頁 A4 PDF：300 dpi 圖，頁面固定 210×297 mm，印 100% 就是 1:1 */
+function pdf(jpg,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let n=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);n+=u.length;};
+  const obj=(i,x)=>{off[i]=n;add(i+' 0 obj\n');add(x);};
+  const W=(210/25.4*72).toFixed(3),H=(297/25.4*72).toFixed(3),c='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  obj(4,'<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream\nendobj\n');
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  const out=new Uint8Array(n);let p=0;for(const u of parts){out.set(u,p);p+=u.length;}return out;
+}
+window.open=()=>{let html='';return {document:{write(t){html+=t;},close(){
+  const svg=(html.match(/<svg[\s\S]*?<\/svg>/)||[])[0],name=(html.match(/<title>([^<]*)/)||[])[1]||'製作圖';if(!svg)return;
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    send(name+'.pdf',pdf(bytes(c.toDataURL('image/jpeg',.93)),c.width,c.height));};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}}};};
+addEventListener('DOMContentLoaded',()=>{const b=$('btnFabPrint');if(b)b.textContent='⬇ 下載 PDF（列印用）';});
+})();
+</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>蟲蟲危機連桿比例模擬器 v1.1</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#05070d;color:#e2e8f0;font-family:"Share Tech Mono","Noto Sans TC","Microsoft JhengHei",sans-serif;}
+  /* 高解析螢幕：畫布一定要指定 CSS 大小（萬獸之王 v1.2 的教訓） */
+  #c3d{position:fixed;inset:0;width:100vw;height:100vh;display:block;touch-action:none;}
+  .orb{font-family:Orbitron,"Noto Sans TC",sans-serif;}
+  .glass-panel{background:rgba(10,16,30,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+  .neon-border-cyan{border:1px solid rgba(34,211,238,.55);box-shadow:0 0 10px rgba(34,211,238,.25);}
+  .neon-border-fuchsia{border:1px solid rgba(217,70,239,.6);box-shadow:0 0 10px rgba(217,70,239,.25);}
+  #panel{position:fixed;top:0;left:0;bottom:0;width:380px;overflow-y:auto;z-index:20;transition:transform .25s;}
+  #panel.closed{transform:translateX(-105%);}
+  @media (max-width:1023px){
+    #panel{top:auto;width:100%;height:56dvh;border-radius:14px 14px 0 0;}
+    #panel.closed{transform:translateY(105%);}
+    #keyhint{display:none;}
+    #btnPanel{top:8px;bottom:auto;}
+    #topbtns .btn{font-size:11px;padding:3px 6px;white-space:nowrap;}
+  }
+  .src{color:#94a3b8;font-size:11px;}
+  .tag-guess{color:#fbbf24;font-size:11px;}
+  input[type=range]{width:100%;accent-color:#22d3ee;}
+  .tabbtn.active,.holebtn.active{background:#0e7490;color:#fff;}
+  .btn{padding:4px 10px;border-radius:6px;border:1px solid rgba(148,163,184,.5);font-size:13px;}
+  .btn:hover{background:rgba(34,211,238,.15);}
+  #c2d{width:100%;height:220px;background:#0b1220;border-radius:8px;}
+  table.mini td,table.mini th{padding:2px 4px;border-bottom:1px solid #1e293b;font-size:12px;text-align:right;}
+  table.mini th{color:#67e8f9;font-weight:normal;}
+  .warnbox{background:rgba(127,29,29,.75);border:1px solid #f87171;}
+  #toast{transition:opacity .3s;}
+</style>
+</head>
+<body>
+<canvas id="c3d"></canvas>
+
+<div id="hud" class="fixed top-2 right-2 z-10 glass-panel neon-border-cyan rounded-lg px-3 py-2 text-xs leading-5 text-right pointer-events-none">
+  <div class="orb text-cyan-300 text-sm">CRAWLING BUG SIM v1.1</div>
+  <div>模式：<span id="hudMode">機構觀察</span>　坡度：<span id="hudSlope">0</span>°</div>
+  <div>曲柄角：<span id="hudTheta">0</span>°　前後身間距：<span id="hudGap">0</span> mm</div>
+  <div>正在動：<span id="hudMover" class="text-amber-300">—</span>　速度：<span id="hudSpeed">0</span> cm/s</div>
+  <div id="hudRace" class="hidden">時間：<span id="hudTime" class="text-amber-300">0.00</span> s　<span id="hudPhase"></span></div>
+</div>
+<div class="fixed top-2 z-10 flex gap-1" style="right:300px" id="topbtns">
+  <span id="viewbar" class="flex gap-1"></span>
+  <button id="btnHelp" class="btn glass-panel">操作說明</button>
+  <button id="btnSound" class="btn glass-panel">音效：關</button>
+</div>
+<button id="btnPanel" class="fixed bottom-3 left-3 z-30 btn glass-panel neon-border-cyan">☰ 面板</button>
+<div id="keyhint" class="fixed bottom-3 z-10 pointer-events-none text-xs text-slate-400" style="left:400px">空白鍵 播放/暫停　← → 逐格轉曲柄　V 換視角　R 重設視角　正側面/俯視：拖曳平移；3D：拖曳旋轉；滾輪縮放</div>
+<div id="toast" class="fixed top-28 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-lg glass-panel neon-border-fuchsia text-sm opacity-0 pointer-events-none"></div>
+<div id="warn" class="hidden fixed top-40 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-lg warnbox text-sm"></div>
+
+<div id="panel" class="glass-panel neon-border-cyan p-3 text-sm">
+  <div class="flex items-center justify-between mb-2">
+    <div class="orb text-cyan-300">蟲蟲危機連桿比例 v1.1</div>
+    <button id="btnClose" class="btn">收合</button>
+  </div>
+  <div class="flex gap-1 mb-3 flex-wrap">
+    <button class="tabbtn btn active" data-tab="mech">機構比例</button>
+    <button class="tabbtn btn" data-tab="race">一步一趨實測</button>
+    <button class="tabbtn btn" data-tab="plan">轉軸平面圖</button>
+    <button class="tabbtn btn" data-tab="fab">製作圖 1:1</button>
+    <button class="tabbtn btn" data-tab="src">尺寸來源</button>
+  </div>
+
+  <div id="tab-mech">
+    <div class="flex gap-2 mb-2 flex-wrap">
+      <button id="btnPlay" class="btn">⏸ 暫停</button>
+      <button id="btnRev" class="btn">⇄ 反轉馬達</button>
+    </div>
+    <div class="mb-2">曲柄用哪個孔（講義 p.5：孔 1 接齒輪盒）
+      <div class="flex gap-1 mt-1" id="holeBtns"></div>
+    </div>
+    <label class="block">慢動作 <span id="vSlow">0.5</span>×
+      <input id="sSlow" type="range" min="0.05" max="1" step="0.05" value="0.5"></label>
+    <canvas id="c2d"></canvas>
+    <div class="src mb-2">側視圖：藍點＝轉軸。下方色條＝曲柄轉一圈中「哪一節在動」（橘＝前身、紫＝後身、灰＝都不動）。</div>
+    <div class="grid grid-cols-2 gap-x-3 text-xs mb-2" id="stats"></div>
+
+    <div class="text-cyan-300 mt-2 mb-1">尺寸（mm）　<button id="btnPreset0" class="btn text-xs">回到預設</button></div>
+    <div id="sliders"></div>
+
+    <div class="flex items-center justify-between mt-3 mb-1">
+      <div class="text-cyan-300">比較表</div>
+      <div class="flex gap-1"><button id="btnAddCmp" class="btn text-xs">＋ 記錄這組</button><button id="btnClrCmp" class="btn text-xs">清除</button></div>
+    </div>
+    <table class="mini w-full"><thead><tr><th style="text-align:left">#</th><th>孔</th><th>傳動</th><th>坡</th><th>每圈</th><th>速度</th><th>預估秒</th></tr></thead><tbody id="cmpBody"></tbody></table>
+    <div class="src mt-1">每圈＝曲柄轉一圈蟲蟲前進的距離（cm）；速度 cm/s；預估秒＝爬完 210 cm 斜坡。</div>
+  </div>
+
+  <div id="tab-race" class="hidden">
+    <div class="text-xs mb-2 leading-5">照 2026 單項賽規則 12（p.24）：斜坡長 <b>210 cm</b>、高 <b>30 cm</b>（約 8.2°）、寬 25 cm、側板高 10 cm，限時 <b>90 秒</b>。後緣碰起跑線出發，前緣碰終點線停錶。得分＝(91－秒數)÷90×90＋10。</div>
+    <div class="flex gap-2 mb-2 flex-wrap">
+      <button id="btnRaceStart" class="btn neon-border-fuchsia">▶ 開始實測</button>
+      <button id="btnRaceReset" class="btn">↺ 回起跑線</button>
+    </div>
+    <label class="block">播放速度 <span id="vRaceSlow">1</span>×（不影響計時）
+      <input id="sRaceSlow" type="range" min="0.1" max="4" step="0.1" value="1"></label>
+    <div id="raceResult" class="mt-2 p-2 rounded bg-slate-900 text-xs leading-5">按「開始實測」。</div>
+    <div class="src mt-2">轉速、重量、底部止滑都是推測值（「機構比例」頁下方滑桿可改）。請量實車後換成實測值。</div>
+  </div>
+
+  <div id="tab-plan" class="hidden text-xs leading-5">
+    <div class="mb-1">依目前設定畫的<b>尺寸平面圖</b>（mm，曲柄在 0°＝朝前）。<span class="tag-guess">黃字＝推測值</span>。</div>
+    <div class="flex gap-2 mb-2"><button id="btnPlanBig" class="btn">🔍 放大看</button><button id="btnPlanPng" class="btn">⬇ 下載 PNG</button></div>
+    <canvas id="planCv" style="width:100%;background:#fff;border-radius:6px"></canvas>
+  </div>
+
+  <div id="tab-fab" class="hidden text-xs leading-5">
+    <div class="mb-1"><b>2D 製作圖</b>：A4 一頁，<b>1:1 實際尺寸</b>，照目前滑桿的尺寸畫零件外形、孔位（Ø3）和尺寸。印出來可以直接貼在材料上鋸、鑽。</div>
+    <div class="tag-guess mb-1">列印時選「實際大小／100%」，印完先量底下的 100 mm 比例尺。黃色＝推測尺寸。</div>
+    <div class="flex gap-2 mb-2"><button id="btnFabPrint" class="btn neon-border-fuchsia">🖨 列印</button><button id="btnFabSvg" class="btn">⬇ 下載 SVG</button></div>
+    <img id="fabImg" alt="製作圖預覽" style="width:100%;background:#fff;border-radius:6px">
+  </div>
+
+  <div id="tab-src" class="hidden text-xs leading-5">
+    <div class="mb-2">檔案：<b>05_仿生機械獸／英文版_Crawling Bug.ppt</b>、<b>01_簡章與規則</b>。</div>
+    <table class="mini w-full" style="text-align:left"><tbody id="srcTable"></tbody></table>
+    <div class="mt-3 tag-guess">⚠ 黃色＝講義沒寫、我推測的，已做成可調。老師說先做出來再依實車修改。</div>
+    <div class="mt-2 text-slate-400">教學示意模型：前後身都平貼地面，曲柄改變兩節距離時，「比較好推動」的那一節會滑動（看底部止滑、重量、坡度）。不計慣性與彈跳。僅供練習，比賽以大會公告為準。</div>
+  </div>
+</div>
+
+<div id="planModal" class="hidden fixed inset-0 z-50 bg-black/80 p-2 overflow-auto">
+  <div class="flex justify-end gap-2 mb-2"><button id="btnPlanPng2" class="btn glass-panel">⬇ 下載 PNG</button><button id="btnPlanClose" class="btn glass-panel">關閉</button></div>
+  <canvas id="planBig" style="width:min(100%,1000px);display:block;margin:0 auto;background:#fff;border-radius:8px"></canvas>
+</div>
+
+<div id="intro" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3">
+  <div class="glass-panel neon-border-cyan rounded-xl p-5 max-w-lg text-sm leading-6">
+    <div class="orb text-cyan-300 text-lg mb-2">蟲蟲危機連桿比例模擬器 v1.1</div>
+    <p>蟲蟲危機用「多連桿機構模仿蟲蟲蠕動前進」（規則 6-3）：曲柄透過傳動連桿把後身推開、拉回，上方兩支身體連桿撐成人字形，前後身輪流往前滑。</p>
+    <p class="mt-2">講義 p.5 的曲柄有 <b>孔 2／3／4</b>（距轉軸 20／30／40 mm）可以換，比比看哪個孔爬斜坡最快。</p>
+    <p class="mt-2 tag-guess">講義沒標的接點位置、重量、底部止滑是推測值，「尺寸來源」頁有標示。僅供練習，以大會公告為準。</p>
+    <button id="btnStart" class="mt-4 btn neon-border-fuchsia w-full py-2 orb">開始</button>
+  </div>
+</div>
+
+<div id="help" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3">
+  <div class="glass-panel neon-border-cyan rounded-xl p-5 max-w-md text-sm leading-6">
+    <div class="orb text-cyan-300 mb-2">操作說明</div>
+    <table class="mini w-full" style="text-align:left"><tbody>
+      <tr><th style="text-align:left">動作</th><th style="text-align:left">鍵盤</th><th style="text-align:left">手機</th><th style="text-align:left">搖桿</th></tr>
+      <tr><td style="text-align:left">播放／暫停</td><td style="text-align:left">空白鍵</td><td style="text-align:left">暫停鈕</td><td style="text-align:left">A</td></tr>
+      <tr><td style="text-align:left">逐格轉曲柄</td><td style="text-align:left">← →</td><td style="text-align:left">—</td><td style="text-align:left">十字鍵左右</td></tr>
+      <tr><td style="text-align:left">反轉馬達</td><td style="text-align:left">Q</td><td style="text-align:left">反轉鈕</td><td style="text-align:left">B</td></tr>
+      <tr><td style="text-align:left">換視角</td><td style="text-align:left">V</td><td style="text-align:left">上方按鈕</td><td style="text-align:left">Y</td></tr>
+      <tr><td style="text-align:left">移動／縮放畫面</td><td style="text-align:left">拖曳、滾輪</td><td style="text-align:left">單指拖、雙指縮放</td><td style="text-align:left">右搖桿</td></tr>
+    </tbody></table>
+    <p class="mt-2">步驟：① 暫停後用 ← → 慢慢轉，看前身、後身哪一節在滑 ② 換孔 2／3／4，按「記錄這組」比較 ③ 到「一步一趨實測」爬一次斜坡。</p>
+    <button id="btnHelpClose" class="mt-3 btn w-full">知道了</button>
+  </div>
+</div>
+
+<script>
+/* ===================== 參數（mm、g） ===================== */
+/* 身體座標：前身前緣 x=0，往前為 +x；地面 y=0（前後身都平貼地面） */
+const DEF = {
+  hole: 2,     /* 曲柄孔：2/3/4 → 半徑 20/30/40（p.5） */
+  Lp: 104,     /* 傳動連桿孔距（推測：冰棒棍 114 去兩端 5） */
+  Lb: 104,     /* 身體連桿孔距（p.4 冰棒棍、孔距端 5；長度用材料包 11.4cm） */
+  ox: -35,     /* 推測：曲柄軸距前身前緣（往後 35，孔 4 才不會讓前後身相撞） */
+  oy: 45,      /* 推測：曲柄軸離地 */
+  pf: 70,      /* 推測：前身連桿孔距前身前緣 */
+  pr: 45,      /* 推測：後身連桿孔距後身前緣 */
+  pp: 8,       /* 推測：傳動連桿接後身的孔距後身前緣 */
+  muF: 0.25,   /* 推測：往前滑的摩擦（底部斜切順向） */
+  muB: 0.9,    /* 推測：往後滑的摩擦（斜切卡住） */
+  wf: 70,      /* 推測：前身重 g（齒輪盒＋馬達＋板） */
+  wr: 80,      /* 推測：後身重 g（電池2顆＋盒＋板） */
+  rpm: 60      /* 推測：曲柄轉速 */
+};
+const FRONT_LEN=80, REAR_LEN=85, BODY_H=25, HOLE_Y=20; /* p.3：前身 80×25、後身 85×25；孔距上緣 5 推測 */
+const HOLE_R = {2:20, 3:30, 4:40};
+const SLIDERS = [
+  {k:'Lp', name:'傳動連桿孔距', min:60, max:104, step:1, src:'推測（冰棒棍）', guess:true},
+  {k:'Lb', name:'身體連桿孔距（人字形）', min:60, max:104, step:1, src:'p.4＋材料包', guess:false},
+  {k:'ox', name:'曲柄軸距前身前緣（負＝往後）', min:-60, max:25, step:1, src:'推測', guess:true},
+  {k:'oy', name:'曲柄軸離地', min:30, max:70, step:1, src:'推測', guess:true},
+  {k:'pp', name:'傳動連桿接後身：距後身前緣', min:3, max:80, step:1, src:'推測', guess:true},
+  {k:'pf', name:'人字連桿接前身：距前身前緣', min:10, max:77, step:1, src:'推測', guess:true},
+  {k:'pr', name:'人字連桿接後身：距後身前緣', min:5, max:80, step:1, src:'推測', guess:true},
+  {k:'muF', name:'底部往前滑摩擦', min:0.05, max:1.2, step:0.05, src:'推測', guess:true},
+  {k:'muB', name:'底部往後滑摩擦（止滑）', min:0.05, max:1.5, step:0.05, src:'推測', guess:true},
+  {k:'wf', name:'前身重 g', min:30, max:300, step:5, src:'推測', guess:true},
+  {k:'wr', name:'後身重 g', min:30, max:300, step:5, src:'推測', guess:true},
+  {k:'rpm', name:'曲柄轉速 rpm', min:10, max:300, step:5, src:'推測，請實測', guess:true},
+];
+const SRC_ROWS = [
+  ['前身 80×25（2 片）、後身 85×25（2 片）','Crawling Bug.ppt p.3',false],
+  ['身體連桿 4 支冰棒棍，孔距兩端 5','p.4',false],
+  ['身體連桿長 104（冰棒棍 11.4 cm）','材料包：冰棒棍長 11.4 cm',false],
+  ['曲柄長 50；孔1＝齒輪盒，孔2/3/4 距孔1＝20/30/40','p.5（標 5/10/10/20/5）',false],
+  ['傳動連桿 2 支、接後身；塑膠管當間隔','p.6、p.11',false],
+  ['人字形：前、後身體連桿在上方相接','p.7 結構圖、p.12 照片（判讀）',true],
+  ['曲柄軸位置、各接點孔位、傳動連桿長','推測（講義沒標）',true],
+  ['重量、底部摩擦、轉速','推測',true],
+  ['斜坡 210 cm、高 30 cm、寬 25、側板 10、90 秒','2026 單項賽規則 12-2、12-4、12-5（p.24）',false],
+  ['得分 (91-X)/90×90+10；未到終點 10 分','規則 12-7（p.24–25）',false],
+  ['以多連桿蠕動前進，只有前後腳碰地','規則 6-3',false],
+  ['接力賽（國中）：蟲蟲危機＋萬獸之王（＋五分火車）','全能賽規則 J-4',false],
+];
+let P = Object.assign({}, DEF);
+const R_ = ()=>HOLE_R[P.hole];
+
+/* ===================== 運動學 ===================== */
+/* 給曲柄角 θ → 曲柄銷 A、後身前緣位置 xr（前身座標）、人字頂點 */
+function solve(theta){
+  const O={x:P.ox, y:P.oy}, r=R_();
+  const A={x:O.x+r*Math.cos(theta), y:O.y+r*Math.sin(theta)};
+  const dy=A.y-HOLE_Y;
+  if(Math.abs(dy)>P.Lp) return null;
+  const ppx = A.x - Math.sqrt(P.Lp*P.Lp-dy*dy);      /* 傳動連桿後孔（在後身上，往後） */
+  const xr = ppx + P.pp;                              /* 後身前緣 */
+  const gap = -FRONT_LEN - xr;                        /* 前身後緣到後身前緣距離 */
+  const PF={x:-P.pf, y:HOLE_Y}, PR={x:xr-P.pr, y:HOLE_Y};
+  const D=Math.hypot(PF.x-PR.x, 0);
+  if(D>2*P.Lb) return null;
+  const apex={x:(PF.x+PR.x)/2, y:HOLE_Y+Math.sqrt(P.Lb*P.Lb-D*D/4)};
+  return {O,A,PP:{x:ppx,y:HOLE_Y},xr,gap,PF,PR,apex};
+}
+/* 兩節距離改變 δ 時，誰滑動？（坡度 α，往前＝上坡） */
+function mover(delta, alpha){
+  const c=Math.cos(alpha), s=Math.sin(alpha);
+  if(delta>0){ /* 拉開：前身往前 或 後身往後 */
+    const rf=P.wf*(P.muF*c+s), rr=P.wr*(P.muB*c-s);
+    return rf<=rr ? 'F' : 'R';
+  } else {     /* 收回：後身往前 或 前身往後 */
+    const rr=P.wr*(P.muF*c+s), rf=P.wf*(P.muB*c-s);
+    return rr<=rf ? 'R' : 'F';
+  }
+}
+let SLOPE = 0; /* 目前坡度（rad） */
+function cycleStats(alpha, dir){
+  const N=720; let prev=solve(0); if(!prev) return {lock:true};
+  let Xf=0, Xr=Xf+prev.xr, minGap=Infinity, maxGap=-Infinity; const bar=[];
+  for(let k=1;k<=N;k++){
+    const st=solve(dir*k/N*2*Math.PI); if(!st) return {lock:true};
+    const d=st.gap-prev.gap; let m='-';
+    if(Math.abs(d)>1e-9){ m=mover(d,alpha); if(m==='F') Xf = Xr - st.xr; else Xr = Xf + st.xr; }
+    bar.push(m); minGap=Math.min(minGap,st.gap); maxGap=Math.max(maxGap,st.gap); prev=st;
+  }
+  return {lock:false, stride:Xf, minGap, maxGap, bar};
+}
+
+/* ===================== Three.js ===================== */
+const canvas=document.getElementById('c3d');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio)); renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x05070d);
+const camera=new THREE.PerspectiveCamera(40,1,0.5,3000);
+const orthoCam=new THREE.OrthographicCamera(-50,50,30,-30,-3000,5000);
+let activeCam=orthoCam;
+scene.add(new THREE.HemisphereLight(0xcfe8ff,0x202030,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.8); sun.position.set(80,160,100); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-160,right:160,top:120,bottom:-120,near:10,far:500}); scene.add(sun);
+const grid=new THREE.GridHelper(800,80,0x1e293b,0x111827); grid.position.y=-0.6; scene.add(grid);
+
+/* 斜坡（cm）：slopeG 以起跑線為原點，沿 +x 上坡 */
+const slopeG=new THREE.Group(); scene.add(slopeG);
+const TRACK_LEN=210, TRACK_W=25; const sideWalls=[];
+(function(){
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(TRACK_LEN+20,0.6,TRACK_W),new THREE.MeshStandardMaterial({color:0xe7c983,roughness:.9}));
+  deck.position.set(TRACK_LEN/2,-0.3,0); deck.receiveShadow=true; slopeG.add(deck);
+  [-1,1].forEach(s=>{ const w=sideWalls[sideWalls.length]=new THREE.Mesh(new THREE.BoxGeometry(TRACK_LEN+20,10,0.6),new THREE.MeshStandardMaterial({color:0xcbd5e1,transparent:true,opacity:.35}));
+    w.position.set(TRACK_LEN/2,5,s*(TRACK_W/2+0.3)); slopeG.add(w); });
+  const line=(x,c)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.05,TRACK_W),new THREE.MeshBasicMaterial({color:c})); m.position.set(x,0.03,0); slopeG.add(m); };
+  line(0,0x22d3ee); line(TRACK_LEN,0xef4444);
+})();
+const labels=[];
+function makeLabel(text,x,y,z,color,parent){
+  const cv=document.createElement('canvas'); cv.width=256; cv.height=64; const g=cv.getContext('2d');
+  g.font='28px sans-serif'; g.fillStyle=color; g.textAlign='center'; g.fillText(text,128,42);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));
+  sp.position.set(x,y,z); sp.scale.set(14,3.5,1); (parent||scene).add(sp); labels.push(sp); return sp;
+}
+makeLabel('起跑線',0,12,-16,'#67e8f9',slopeG); makeLabel('終點線',TRACK_LEN,12,-16,'#f87171',slopeG);
+makeLabel('斜坡 210 cm',TRACK_LEN/2,12,16,'#cbd5e1',slopeG);
+/* 斜坡支撐（示意） */
+const legPost=new THREE.Mesh(new THREE.BoxGeometry(2,1,TRACK_W),new THREE.MeshStandardMaterial({color:0x475569})); scene.add(legPost);
+
+/* 機器人（mm → ×0.1 cm），放在 slopeG 內 */
+const robot=new THREE.Group(); robot.scale.setScalar(0.1); slopeG.add(robot);
+const unit=new THREE.BoxGeometry(1,1,1);
+const M=c=>new THREE.MeshStandardMaterial({color:c,roughness:.75});
+const matF=M(0xc8a774), matR=M(0xb08d5a), matStick=M(0xf3d9a4), matPow=M(0xe9c46a), matCrank=M(0xf8fafc);
+const matBox=new THREE.MeshStandardMaterial({color:0xe5e7eb,roughness:.4,transparent:true,opacity:.92});
+const matMetal=new THREE.MeshStandardMaterial({color:0x9ca3af,metalness:.7,roughness:.3});
+const matBat=M(0x111827), matPipe=M(0x7dd3fc);
+function mk(mat,parent){ const m=new THREE.Mesh(unit,mat); m.castShadow=true; (parent||robot).add(m); return m; }
+const BW=40; /* 推測：身體兩片板子的間距（齒輪盒／電池盒寬） */
+const frontG=new THREE.Group(), rearG=new THREE.Group(); robot.add(frontG); robot.add(rearG);
+[-1,1].forEach(s=>{ const p=mk(matF,frontG); p.scale.set(FRONT_LEN,BODY_H,3); p.position.set(-FRONT_LEN/2,BODY_H/2,s*BW/2);
+                    const q=mk(matR,rearG);  q.scale.set(REAR_LEN,BODY_H,3);  q.position.set(-REAR_LEN/2,BODY_H/2,s*BW/2); });
+const gbox=mk(matBox,frontG); gbox.scale.set(34,26,BW-4);
+const motor=mk(matMetal,frontG); motor.scale.set(24,14,18);
+const bat=mk(matBat,rearG); bat.scale.set(58,15,BW-4); bat.position.set(-REAR_LEN/2-5,BODY_H-2,0);
+const axle=new THREE.Mesh(new THREE.CylinderGeometry(1.25,1.25,BW+30,10),matMetal); axle.rotation.x=Math.PI/2; robot.add(axle);
+const pipeF=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,BW+14,10),matPipe); pipeF.rotation.x=Math.PI/2; robot.add(pipeF);
+const pipeR=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,BW+14,10),matPipe); pipeR.rotation.x=Math.PI/2; robot.add(pipeR);
+const pipeP=new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,BW+24,10),matPipe); pipeP.rotation.x=Math.PI/2; robot.add(pipeP);
+const pipeA=new THREE.Mesh(new THREE.CylinderGeometry(2,2,BW+14,10),matMetal); pipeA.rotation.x=Math.PI/2; robot.add(pipeA);
+const sides={};
+[1,-1].forEach(s=>{ sides[s]={crank:mk(matCrank), pow:mk(matPow), lf:mk(matStick), lr:mk(matStick)}; });
+function placeBar(m,p1,p2,ext,w,t,z){
+  const dx=p2.x-p1.x, dy=p2.y-p1.y, len=Math.hypot(dx,dy);
+  m.scale.set(len+2*ext,w,t); m.position.set((p1.x+p2.x)/2,(p1.y+p2.y)/2,z); m.rotation.set(0,0,Math.atan2(dy,dx));
+}
+function updateMeshes(st,theta){
+  frontG.position.x=0; rearG.position.x=st.xr;
+  gbox.position.set(P.ox+3,(P.oy+BODY_H)/2+2,0); gbox.scale.y=Math.max(10,P.oy-BODY_H+16);
+  motor.position.set(P.ox-26,BODY_H+8,0);
+  axle.position.set(P.ox,P.oy,0);
+  pipeF.position.set(st.PF.x,st.PF.y,0); pipeR.position.set(st.PR.x,st.PR.y,0); pipeP.position.set(st.PP.x,st.PP.y,0);
+  pipeA.position.set(st.apex.x,st.apex.y,0);
+  [1,-1].forEach(s=>{
+    const q=sides[s];
+    /* 兩側曲柄同相（推測：講義沒寫兩側相差幾度；兩側一起推拉後身） */
+    const O={x:P.ox,y:P.oy};
+    const r=R_(); const A={x:O.x+r*Math.cos(theta), y:O.y+r*Math.sin(theta)};
+    /* 曲柄：孔1在轉軸，50 長，孔 4 在另一端 5mm */
+    const dirx=Math.cos(theta), diry=Math.sin(theta);
+    const far={x:O.x+40*dirx,y:O.y+40*diry};
+    placeBar(q.crank,O,far,5,10,2,s*(BW/2+12));
+    placeBar(q.pow,A,st.PP,5,10,2,s*(BW/2+15));
+    placeBar(q.lf,st.PF,st.apex,5,10,2,s*(BW/2+5));
+    placeBar(q.lr,st.PR,st.apex,5,10,2,s*(BW/2+8));
+  });
+}
+
+/* ===================== 狀態 ===================== */
+let simStarted=false, playing=true, dir=1, theta=0, prevSt=null;
+let Xf=0, Xr=0;      /* 前身前緣、後身前緣（斜坡座標 mm） */
+let lastMover='-', moverHold=0;
+let mode='mech', race={state:'idle',t:0}, slow=0.5, raceSlow=1;
+let camMode=0; const CAM_NAMES=['正側面','俯視','3D 斜視','跟隨'];
+let soundOn=false, statsNow=null, statsSlope=null;
+let speedX0=0, speedT=0, lastSpeed=0;
+const MECH_X=900;
+
+function setSlope(a){
+  SLOPE=a; slopeG.rotation.z=a;
+  slopeG.position.y = 0;
+  legPost.visible = a>0; sideWalls.forEach(w=>w.visible = a>0);
+  if(a>0){ legPost.scale.y = TRACK_LEN*Math.sin(a); legPost.position.set(TRACK_LEN*Math.cos(a),TRACK_LEN*Math.sin(a)/2-0.6,0); }
+  $('hudSlope').textContent=(a*180/Math.PI).toFixed(1);
+}
+function resetPose(x){
+  theta=0; prevSt=solve(0);
+  Xf = x; Xr = prevSt? Xf+prevSt.xr : Xf-100;
+  speedX0=Xf; speedT=0;
+}
+function frontEdge(){ return Xf; }
+function rearEdge(){ return Xr-REAR_LEN; }
+function stepCrank(dth){
+  const st=solve(theta+dth);
+  if(!st){ showWarn('⚠ 卡死：傳動連桿或人字連桿接不上（長度不夠），請調整尺寸。'); return false; }
+  const d=st.gap-(prevSt?prevSt.gap:st.gap);
+  if(Math.abs(d)>1e-9){
+    const m=mover(d,SLOPE);
+    if(m==='F') Xf = Xr - st.xr; else Xr = Xf + st.xr;
+    lastMover=m; moverHold=0.15;
+  }
+  theta+=dth; prevSt=st;
+  if(st.gap<0) showWarn('⚠ 前身和後身相撞了（間距小於 0）：曲柄孔太外面或傳動連桿太短。實車會卡住。');
+  else hideWarn();
+  return true;
+}
+function showWarn(t){ const w=$('warn'); w.textContent=t; w.classList.remove('hidden'); }
+function hideWarn(){ $('warn').classList.add('hidden'); }
+
+/* ===================== 2D 側視 ===================== */
+const c2d=document.getElementById('c2d'); const g2=c2d.getContext('2d');
+function draw2D(){
+  const W=c2d.clientWidth,H=c2d.clientHeight,dpr=Math.min(2,devicePixelRatio);
+  if(c2d.width!==Math.round(W*dpr)){ c2d.width=Math.round(W*dpr); c2d.height=Math.round(H*dpr); }
+  g2.setTransform(dpr,0,0,dpr,0,0); g2.clearRect(0,0,W,H);
+  const st=prevSt; if(!st) return;
+  const sc=Math.min(W/290,(H-30)/150), ox=W*0.86, oy=H-38;
+  const T=p=>[ox+p.x*sc, oy-p.y*sc];
+  g2.strokeStyle='#475569'; g2.beginPath(); g2.moveTo(0,oy); g2.lineTo(W,oy); g2.stroke();
+  const rect=(x0,len,col)=>{ const a=T({x:x0,y:BODY_H}); g2.fillStyle=col; g2.fillRect(a[0],a[1],len*sc,BODY_H*sc); };
+  rect(-FRONT_LEN,FRONT_LEN,lastMover==='F'&&moverHold>0?'rgba(251,146,60,.8)':'rgba(200,167,116,.6)');
+  rect(st.xr-REAR_LEN,REAR_LEN,lastMover==='R'&&moverHold>0?'rgba(192,132,252,.8)':'rgba(176,141,90,.6)');
+  const seg=(p,q,col,w)=>{ const a=T(p),b=T(q); g2.strokeStyle=col; g2.lineWidth=w; g2.beginPath(); g2.moveTo(a[0],a[1]); g2.lineTo(b[0],b[1]); g2.stroke(); };
+  seg(st.PF,st.apex,'#f3d9a4',3); seg(st.PR,st.apex,'#f3d9a4',3); seg(st.O,st.A,'#f8fafc',4); seg(st.A,st.PP,'#e9c46a',3);
+  const dot=(p,c,r)=>{ const a=T(p); g2.fillStyle=c; g2.beginPath(); g2.arc(a[0],a[1],r,0,7); g2.fill(); };
+  [st.O,st.PF,st.PR,st.PP,st.apex].forEach(p=>dot(p,'#22d3ee',3.5)); dot(st.A,'#fff',2.5);
+  g2.fillStyle='#94a3b8'; g2.font='11px sans-serif';
+  const a1=T({x:-FRONT_LEN/2,y:6}); g2.fillText('前身',a1[0]-10,a1[1]);
+  const a2=T({x:st.xr-REAR_LEN/2,y:6}); g2.fillText('後身',a2[0]-10,a2[1]);
+  /* 一圈中誰在動的色條 */
+  if(statsNow && !statsNow.lock){
+    const bw=W-16, n=statsNow.bar.length;
+    statsNow.bar.forEach((m,i)=>{ g2.fillStyle= m==='F'?'#fb923c': m==='R'?'#c084fc':'#334155'; g2.fillRect(8+i/n*bw, H-22, bw/n+0.5, 8); });
+    const ang=((theta*dir%(2*Math.PI))+2*Math.PI)%(2*Math.PI);
+    g2.fillStyle='#fff'; g2.fillRect(8+ang/(2*Math.PI)*bw-1,H-26,2,16);
+    g2.fillStyle='#64748b'; g2.fillText('0°',8,H-2); g2.fillText('360°',W-34,H-2);
+  }
+  g2.fillStyle='#67e8f9'; g2.fillText('← 往後　　往前（上坡）→',W/2-60,12);
+}
+
+/* ===================== UI ===================== */
+const $=id=>document.getElementById(id);
+function buildSliders(){
+  const box=$('sliders'); box.innerHTML='';
+  SLIDERS.forEach(sd=>{
+    const div=document.createElement('div'); div.className='mb-1';
+    div.innerHTML=`<div class="flex justify-between text-xs"><span>${sd.name}</span><span><b id="v_${sd.k}" class="text-cyan-200"></b> <span class="${sd.guess?'tag-guess':'src'}">${sd.src}</span></span></div><input type="range" id="s_${sd.k}" min="${sd.min}" max="${sd.max}" step="${sd.step}">`;
+    box.appendChild(div);
+    const inp=div.querySelector('input'); inp.value=P[sd.k];
+    inp.addEventListener('input',()=>{ P[sd.k]=parseFloat(inp.value); onParamsChanged(); });
+  });
+  const hb=$('holeBtns');
+  [2,3,4].forEach(h=>{ const b=document.createElement('button'); b.className='btn holebtn'; b.dataset.h=h; b.textContent=`孔 ${h}（${HOLE_R[h]} mm）`;
+    b.addEventListener('click',()=>{ P.hole=h; onParamsChanged(); toast(`曲柄改用孔 ${h}：半徑 ${HOLE_R[h]} mm`); }); hb.appendChild(b); });
+}
+function syncSliders(){
+  SLIDERS.forEach(sd=>{ $('s_'+sd.k).value=P[sd.k]; $('v_'+sd.k).textContent=P[sd.k]; });
+  document.querySelectorAll('.holebtn').forEach(b=>b.classList.toggle('active',+b.dataset.h===P.hole));
+}
+const RACE_SLOPE=Math.asin(30/TRACK_LEN); /* 12-5：斜邊 210、高 30 */
+function onParamsChanged(){
+  syncSliders();
+  statsNow=cycleStats(SLOPE,dir); statsSlope=cycleStats(RACE_SLOPE,1);
+  if(mode==='race') raceReset(); else resetPose(Xf);
+  renderStats();
+  if(!$('tab-plan').classList.contains('hidden')) drawPlan($('planCv'));
+  if(!$('tab-fab').classList.contains('hidden')) FAB.preview($('fabImg'),buildFabSVG());
+}
+function predict(st){ if(!st||st.lock||st.stride<=0.5) return null; const len=FRONT_LEN+REAR_LEN+(st.minGap+st.maxGap)/2; /* 後緣在起跑線、前緣碰終點：少走一個身長 */ return (TRACK_LEN*10-len)/(st.stride*P.rpm/60); }
+function renderStats(){
+  const el=$('stats'), s=statsNow;
+  if(!s||s.lock){ el.innerHTML='<div class="col-span-2 text-red-300">⚠ 這組尺寸會卡死。</div>'; return; }
+  const cnt=k=>s.bar.filter(m=>m===k).length/s.bar.length*100;
+  const t=predict(statsSlope);
+  const sc = t? ((91-t)/90*90+10) : null;
+  el.innerHTML=`
+    <div>前後身距離</div><div class="text-right text-cyan-200">${s.minGap.toFixed(0)} ～ ${s.maxGap.toFixed(0)} mm</div>
+    <div>每圈前進（目前坡度）</div><div class="text-right text-cyan-200">${(s.stride/10).toFixed(2)} cm</div>
+    <div>速度（${P.rpm} rpm）</div><div class="text-right text-cyan-200">${(s.stride/10*P.rpm/60).toFixed(2)} cm/s</div>
+    <div>一圈中前身在動</div><div class="text-right" style="color:#fb923c">${cnt('F').toFixed(0)}%</div>
+    <div>一圈中後身在動</div><div class="text-right" style="color:#c084fc">${cnt('R').toFixed(0)}%</div>
+    <div>斜坡每圈前進</div><div class="text-right text-cyan-200">${statsSlope.lock?'—':(statsSlope.stride/10).toFixed(2)+' cm'}</div>
+    <div>預估一步一趨</div><div class="text-right text-amber-300">${t? (t<=90? t.toFixed(1)+' 秒 → '+sc.toFixed(1)+' 分' : t.toFixed(0)+' 秒，超過 90 秒'): '爬不上去'}</div>
+    ${s.minGap<0?'<div class="col-span-2 text-red-300">⚠ 前後身會相撞</div>':''}
+    ${s.stride<=0.5?'<div class="col-span-2 text-red-300">⚠ 這組設定不會往前走（滑回來的比走的多）</div>':''}`;
+}
+let cmpRows=[];
+function addCmp(){
+  const s=statsNow; if(!s||s.lock){ toast('這組會卡死'); return; }
+  cmpRows.push({h:P.hole,Lp:P.Lp,slope:(SLOPE*180/Math.PI).toFixed(0)+'°',st:s.stride/10,v:s.stride/10*P.rpm/60,t:predict(statsSlope)});
+  if(cmpRows.length>8) cmpRows.shift();
+  $('cmpBody').innerHTML=cmpRows.map((c,i)=>`<tr><td style="text-align:left">${i+1}</td><td>${c.h}</td><td>${c.Lp}</td><td>${c.slope}</td><td>${c.st.toFixed(2)}</td><td>${c.v.toFixed(2)}</td><td>${c.t?c.t.toFixed(0):'—'}</td></tr>`).join('');
+}
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.opacity=1; clearTimeout(toast._h); toast._h=setTimeout(()=>t.style.opacity=0,2200); }
+function setTab(tab){
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  ['mech','race','plan','fab','src'].forEach(t=>$('tab-'+t).classList.toggle('hidden',t!==tab));
+  if(tab==='fab') FAB.preview($('fabImg'),buildFabSVG());
+  if(tab==='plan') drawPlan($('planCv'));
+  if(tab==='race' && mode!=='race'){ mode='race'; setSlope(RACE_SLOPE); onParamsChanged(); raceReset(); camMode=0; camPreset(); }
+  if(tab==='mech' && mode!=='mech'){ mode='mech'; setSlope(0); dir=1; onParamsChanged(); resetPose(MECH_X); camMode=0; camPreset(); playing=true; $('btnPlay').textContent='⏸ 暫停'; }
+  $('hudMode').textContent= mode==='race'?'一步一趨實測':'機構觀察';
+  $('hudRace').classList.toggle('hidden',mode!=='race');
+  if(tab==='race' && innerWidth<1024 && simStarted){ $('panel').classList.add('closed'); onResize(); }
+}
+
+/* ===================== 一步一趨 ===================== */
+function raceReset(){
+  race={state:'ready',t:0}; dir=1;
+  theta=0; prevSt=solve(0);
+  /* 後緣碰起跑線（x=0） */
+  Xr = REAR_LEN; Xf = prevSt? Xr - prevSt.xr : Xr+100;
+  speedX0=Xf; speedT=0;
+  $('raceResult').innerHTML='後緣已碰起跑線（藍線）。按「開始實測」。'; $('hudPhase').textContent='就位';
+}
+function raceStart(){
+  if(!statsNow||statsNow.lock){ toast('這組尺寸會卡死'); return; }
+  if(race.state!=='ready') raceReset();
+  race.state='go'; playing=true; $('hudPhase').textContent='爬坡中'; toast('開始！');
+  if(innerWidth<1024){ $('panel').classList.add('closed'); onResize(); }
+}
+function raceUpdate(dt){
+  if(race.state!=='go') return;
+  race.t+=dt;
+  if(frontEdge()>=TRACK_LEN*10){ finishRace(true); return; }
+  if(race.t>=90) finishRace(false);
+}
+function finishRace(ok){
+  race.state='done'; const t=race.t; let html;
+  if(ok){ const sc=(91-t)/90*90+10; html=`<div class="text-emerald-300 orb">抵達終點！</div>登記秒數：<b>${t.toFixed(2)}</b> 秒<br>得分＝(91－${t.toFixed(2)})÷90×90＋10＝<b class="text-amber-300">${sc.toFixed(2)}</b> 分`; beep(880,.2); }
+  else { const d=Math.max(0,(TRACK_LEN*10-frontEdge())/10); html=`<div class="text-red-300 orb">90 秒到，未抵達終點</div>得基本分 <b>10</b> 分，登記與終點距離 ${d.toFixed(1)} cm`; }
+  html+=`<div class="src mt-1">曲柄孔 ${P.hole}（${R_()} mm）・傳動連桿 ${P.Lp}・${P.rpm} rpm・前 ${P.wf} g／後 ${P.wr} g（推測值）</div>`;
+  $('raceResult').innerHTML=html; $('hudPhase').textContent= ok?'完成':'時間到';
+}
+
+/* ===================== 相機 ===================== */
+let camYaw=0, camPitch=0, camDist=30, camTarget=new THREE.Vector3(), panOff=new THREE.Vector3();
+function isOrtho(){ return camMode<=1; }
+function camPreset(){
+  panOff.set(0,0,0);
+  const narrow=innerWidth/innerHeight<1;
+  if(camMode===0){ camYaw=0; camPitch=0; camDist=mode==='race'?40:34; }
+  if(camMode===1){ camYaw=0; camPitch=Math.PI/2-0.001; camDist=mode==='race'?150:34; }
+  if(camMode===2){ camYaw=-0.7; camPitch=0.4; camDist=mode==='race'?70:48; }
+  if(camMode===3){ camYaw=-1.2; camPitch=0.3; camDist=44; }
+  if(narrow) camDist*= (camMode===1&&mode==='race')?1:1.6;
+  activeCam=isOrtho()?orthoCam:camera;
+  document.querySelectorAll('.vbtn').forEach((b,i)=>b.classList.toggle('active',i===camMode));
+  camTarget.copy(viewTarget()); onResize();
+}
+function viewTarget(){
+  if(camMode===1 && mode==='race'){ return slopeG.localToWorld(new THREE.Vector3(TRACK_LEN/2,0,0)); }
+  const mid=((Xf)+(Xr-REAR_LEN))/2/10;
+  return slopeG.localToWorld(new THREE.Vector3(mid,4,0));
+}
+function updateCamera(){
+  const tgt=viewTarget().add(panOff); camTarget.lerp(tgt,0.12);
+  const cam=activeCam, cp=Math.cos(camPitch), D=isOrtho()?400:camDist;
+  cam.position.set(camTarget.x+D*cp*Math.sin(camYaw), camTarget.y+D*Math.sin(camPitch), camTarget.z+D*cp*Math.cos(camYaw));
+  cam.lookAt(camTarget);
+  if(isOrtho()){ const hh=camDist*0.38, asp=innerWidth/innerHeight;
+    if(orthoCam.top!==hh||orthoCam.right!==hh*asp){ orthoCam.top=hh; orthoCam.bottom=-hh; orthoCam.right=hh*asp; orthoCam.left=-hh*asp; orthoCam.updateProjectionMatrix(); } }
+  labels.forEach(l=>l.visible= mode==='race' && camMode!==3);
+}
+function buildViewBar(){ CAM_NAMES.forEach((n,i)=>{ const b=document.createElement('button'); b.className='btn glass-panel vbtn tabbtn'; b.textContent=n; b.addEventListener('click',()=>{camMode=i; camPreset();}); $('viewbar').appendChild(b); }); }
+const ptrs=new Map(); let pinch0=0, dist0=0;
+canvas.addEventListener('pointerdown',e=>{ canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(ptrs.size===2){ const a=[...ptrs.values()]; pinch0=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y); dist0=camDist; } });
+canvas.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)) return; const p=ptrs.get(e.pointerId);
+  if(ptrs.size===1){ const dx=e.clientX-p.x, dy=e.clientY-p.y;
+    if(isOrtho()){ const k=camDist*0.76/innerHeight; if(camMode===0){ panOff.x-=dx*k; panOff.y+=dy*k; } else { panOff.x-=dx*k; panOff.z-=dy*k; } }
+    else { camYaw-=dx*0.006; camPitch=Math.max(-0.1,Math.min(1.5,camPitch+dy*0.005)); } }
+  p.x=e.clientX; p.y=e.clientY;
+  if(ptrs.size===2){ const a=[...ptrs.values()]; const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y); camDist=Math.max(6,Math.min(500,dist0*pinch0/Math.max(1,d))); }
+});
+const ptrEnd=e=>ptrs.delete(e.pointerId);
+canvas.addEventListener('pointerup',ptrEnd); canvas.addEventListener('pointercancel',ptrEnd);
+canvas.addEventListener('wheel',e=>{ e.preventDefault(); camDist=Math.max(6,Math.min(500,camDist*(1+Math.sign(e.deltaY)*0.1))); },{passive:false});
+canvas.addEventListener('dblclick',()=>camPreset());
+
+/* ===================== 轉軸平面圖 ===================== */
+function drawPlan(cv){
+  const W=900,H=1000,dpr=2; cv.width=W*dpr; cv.height=H*dpr; const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  g.fillStyle='#fff'; g.fillRect(0,0,W,H);
+  const INK='#0f172a', DIM='#dc2626', GUESS='#b45309', AX='#0891b2';
+  const title=(t,y)=>{ g.fillStyle=INK; g.font='bold 18px sans-serif'; g.fillText(t,20,y); g.font='14px sans-serif'; };
+  const arrow=(x,y,a)=>{ g.beginPath(); g.moveTo(x,y); g.lineTo(x-8*Math.cos(a-.35),y-8*Math.sin(a-.35)); g.lineTo(x-8*Math.cos(a+.35),y-8*Math.sin(a+.35)); g.closePath(); g.fill(); };
+  function dim(x1,y1,x2,y2,off,text,guess){
+    const col=guess?GUESS:DIM; g.strokeStyle=col; g.fillStyle=col;
+    const L=Math.hypot(x2-x1,y2-y1)||1, nx=-(y2-y1)/L, ny=(x2-x1)/L, sg=off<0?-1:1;
+    const a1=[x1+nx*off,y1+ny*off], a2=[x2+nx*off,y2+ny*off];
+    g.lineWidth=.8; g.beginPath(); g.moveTo(x1,y1); g.lineTo(a1[0]+nx*4*sg,a1[1]+ny*4*sg); g.moveTo(x2,y2); g.lineTo(a2[0]+nx*4*sg,a2[1]+ny*4*sg); g.stroke();
+    g.lineWidth=1.2; g.beginPath(); g.moveTo(a1[0],a1[1]); g.lineTo(a2[0],a2[1]); g.stroke();
+    const a=Math.atan2(a2[1]-a1[1],a2[0]-a1[0]); arrow(a2[0],a2[1],a); arrow(a1[0],a1[1],a+Math.PI);
+    g.save(); g.translate((a1[0]+a2[0])/2+nx*11*sg,(a1[1]+a2[1])/2+ny*11*sg); let ta=a; if(ta>Math.PI/2) ta-=Math.PI; if(ta<-Math.PI/2) ta+=Math.PI; g.rotate(ta);
+    g.font='bold 13px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; const tw=g.measureText(text).width; g.fillStyle='#fff'; g.fillRect(-tw/2-3,-9,tw+6,18); g.fillStyle=col; g.fillText(text,0,0); g.restore();
+    g.textAlign='left'; g.textBaseline='alphabetic'; g.font='14px sans-serif';
+  }
+  const axis=(x,y,label,guess,dx,dy)=>{ g.strokeStyle=AX; g.fillStyle='#fff'; g.lineWidth=2; g.beginPath(); g.arc(x,y,6,0,7); g.fill(); g.stroke(); g.beginPath(); g.moveTo(x-10,y); g.lineTo(x+10,y); g.moveTo(x,y-10); g.lineTo(x,y+10); g.stroke(); g.lineWidth=1.2;
+    g.fillStyle=guess?GUESS:AX; g.font='bold 13px sans-serif'; g.fillText(label,x+(dx||10),y+(dy||-10)); g.font='14px sans-serif'; };
+  const hole=(x,y)=>{ g.strokeStyle=INK; g.fillStyle='#fff'; g.beginPath(); g.arc(x,y,4,0,7); g.fill(); g.stroke(); };
+
+  title('① 側視圖：轉軸位置（曲柄 0°，右邊＝往前；以前身前緣、地面為基準）',30);
+  const st=solve(0); if(!st){ g.fillStyle=DIM; g.fillText('這組尺寸會卡死',40,80); return; }
+  const S=2.6, ox=760, oy=380; const T=(x,y)=>[ox+x*S,oy-y*S];
+  g.strokeStyle='#64748b'; g.setLineDash([8,5]); g.beginPath(); g.moveTo(30,oy); g.lineTo(W-30,oy); g.stroke(); g.setLineDash([]);
+  g.fillStyle='#64748b'; g.fillText('地面',34,oy-6);
+  const box=(x0,len,label)=>{ const [a,b]=T(x0,BODY_H); g.fillStyle='#f5e6c8'; g.strokeStyle=INK; g.fillRect(a,b,len*S,BODY_H*S); g.strokeRect(a,b,len*S,BODY_H*S); g.fillStyle=INK; g.fillText(label,a+len*S/2-24,b+BODY_H*S-8); };
+  box(-FRONT_LEN,FRONT_LEN,'前身 80'); box(st.xr-REAR_LEN,REAR_LEN,'後身 85');
+  const seg=(p,q,col,w)=>{ const a=T(p.x,p.y),b=T(q.x,q.y); g.strokeStyle=col; g.lineWidth=w; g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke(); g.lineWidth=1.2; };
+  seg(st.PF,st.apex,'rgba(233,211,166,.95)',10*S*.6); seg(st.PR,st.apex,'rgba(233,211,166,.95)',10*S*.6);
+  seg(st.O,st.A,'#94a3b8',6); seg(st.A,st.PP,'rgba(233,196,106,.9)',10*S*.6);
+  hole(...T(st.A.x,st.A.y));
+  const P_=p=>T(p.x,p.y);
+  axis(...P_(st.O),'曲柄軸',true,10,-12); axis(...P_(st.PF),'前身樞點',true,8,-12); axis(...P_(st.PR),'後身樞點',true,-72,-12);
+  axis(...P_(st.PP),'傳動接點',true,-40,-44); axis(...P_(st.apex),'人字頂點',false,10,-8);
+  const [fx0,fy0]=T(0,BODY_H), [rx0]=T(st.xr,BODY_H);
+  dim(fx0,oy,P_(st.O)[0],oy,40,`${-P.ox}`,true);
+  dim(P_(st.O)[0],P_(st.O)[1],P_(st.O)[0],oy,-45,`離地 ${P.oy}`,true);
+  dim(fx0,fy0,P_(st.PF)[0],fy0,-70,`${P.pf}`,true);
+  dim(rx0,fy0,P_(st.PR)[0],fy0,-70,`${P.pr}`,true);
+  dim(rx0,oy,P_(st.PP)[0],oy,40,`${P.pp}`,true);
+  dim(T(-FRONT_LEN,0)[0],oy,rx0,oy,-60,`間距 ${st.gap.toFixed(0)}`,false);
+  g.fillStyle=GUESS; g.font='13px sans-serif'; g.fillText(`樞點高度都設在離地 ${HOLE_Y}（板高 25、孔距上緣 5，推測）`,40,oy+120); g.font='14px sans-serif';
+
+  title('② 零件孔位',560);
+  const S3=2.4, Y=600;
+  const part=(x0,y0,len,holes,name,note)=>{ g.strokeStyle=INK; g.fillStyle='#fdf6e3'; g.fillRect(x0,y0,len*S3,10*S3); g.strokeRect(x0,y0,len*S3,10*S3);
+    holes.forEach((h,i)=>{ hole(x0+h*S3,y0+5*S3); }); g.fillStyle=INK; g.font='bold 14px sans-serif'; g.fillText(name,x0,y0-8); g.font='13px sans-serif'; g.fillStyle='#475569'; g.fillText(note,x0,y0+10*S3+44); g.font='14px sans-serif'; };
+  /* 曲柄 50：孔4@5、孔3@15、孔2@25、孔1@45（p.5） */
+  part(40,Y,50,[5,15,25,45],'曲柄（偏心連桿）×2　p.5','孔1＝齒輪盒軸；孔2/3/4 距孔1＝20/30/40');
+  g.fillStyle=INK; ['4','3','2','1'].forEach((t,i)=>g.fillText(t,40+[5,15,25,45][i]*S3-4,Y-24+0));
+  dim(40+25*S3,Y+10*S3,40+45*S3,Y+10*S3,18,'20',false);
+  part(330,Y,P.Lp+10,[5,5+P.Lp],'傳動連桿 ×2',`孔距 ${P.Lp}（推測）`);
+  dim(330+5*S3,Y+10*S3,330+(5+P.Lp)*S3,Y+10*S3,18,`${P.Lp}`,true);
+  part(40,Y+170,P.Lb+10,[5,5+P.Lb],'身體連桿 ×4（人字形）　p.4',`孔距 ${P.Lb}，兩端各 5`);
+  dim(40+5*S3,Y+170+10*S3,40+(5+P.Lb)*S3,Y+170+10*S3,18,`${P.Lb}`,false);
+  g.fillStyle='#475569'; g.font='13px sans-serif';
+  g.fillText('前身 80×25、後身 85×25 各 2 片（p.3）；兩片間距 40 為推測（齒輪盒／電池盒寬）',40,Y+300);
+  g.fillStyle=GUESS; g.fillText('黃字＝推測，請量實車：曲柄軸位置、各樞點孔位、傳動連桿長、兩側曲柄是否同相。',40,H-20);
+}
+function savePlanPng(){ const cv=document.createElement('canvas'); drawPlan(cv); const a=document.createElement('a'); a.href=cv.toDataURL('image/png'); a.download='蟲蟲危機_轉軸平面圖.png'; a.click(); }
+
+
+/* ===================== 2D 製作圖（A4 1:1，單位 mm） ===================== */
+/* [FIX] Xue 要可以照著做的 2D 平面製作圖：SVG 用 mm 為單位，列印選「實際大小」即為 1:1 */
+const FAB = (function(){
+  const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  function Doc(){ this.s=[]; }
+  Doc.prototype.add=function(x){ this.s.push(x); };
+  Doc.prototype.rect=function(x,y,w,h,o){ o=o||{}; this.add(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.rx||0}" fill="${o.fill||'#fdf6e3'}" stroke="${o.stroke||'#0f172a'}" stroke-width="${o.sw||0.35}" ${o.dash?'stroke-dasharray="2 1.2"':''}/>`); };
+  Doc.prototype.line=function(x1,y1,x2,y2,o){ o=o||{}; this.add(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${o.stroke||'#0f172a'}" stroke-width="${o.sw||0.25}" ${o.dash?'stroke-dasharray="2 1.2"':''}/>`); };
+  Doc.prototype.text=function(x,y,t,o){ o=o||{}; this.add(`<text x="${x}" y="${y}" font-size="${o.size||3}" fill="${o.fill||'#0f172a'}" font-weight="${o.bold?'bold':'normal'}" text-anchor="${o.anchor||'start'}" font-family="Noto Sans TC,Microsoft JhengHei,sans-serif" ${o.rot?`transform="rotate(${o.rot} ${x} ${y})"`:''}>${esc(t)}</text>`); };
+  /* 孔：Ø3，加十字中心線方便打洞 */
+  Doc.prototype.hole=function(x,y,d){ d=d||3; this.add(`<circle cx="${x}" cy="${y}" r="${d/2}" fill="#fff" stroke="#0f172a" stroke-width="0.3"/>`); this.line(x-d,y,x+d,y,{sw:0.15}); this.line(x,y-d,x,y+d,{sw:0.15}); };
+  /* 尺寸線 */
+  Doc.prototype.dimH=function(x1,x2,y,label,col){ col=col||'#dc2626'; const a=1.2;
+    this.add(`<g stroke="${col}" fill="${col}" stroke-width="0.2"><line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}"/><line x1="${x1}" y1="${y-1.5}" x2="${x1}" y2="${y+1.5}"/><line x1="${x2}" y1="${y-1.5}" x2="${x2}" y2="${y+1.5}"/>`+
+      `<path d="M${x1} ${y} l${a} ${-a/2} v${a} z M${x2} ${y} l${-a} ${-a/2} v${a} z"/></g>`);
+    this.text((x1+x2)/2,y-0.8,label,{size:2.6,fill:col,anchor:'middle'}); };
+  Doc.prototype.dimV=function(x,y1,y2,label,col){ col=col||'#dc2626'; const a=1.2;
+    this.add(`<g stroke="${col}" fill="${col}" stroke-width="0.2"><line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}"/><line x1="${x-1.5}" y1="${y1}" x2="${x+1.5}" y2="${y1}"/><line x1="${x-1.5}" y1="${y2}" x2="${x+1.5}" y2="${y2}"/>`+
+      `<path d="M${x} ${y1} l${-a/2} ${a} h${a} z M${x} ${y2} l${-a/2} ${-a} h${a} z"/></g>`);
+    this.text(x-0.8,(y1+y2)/2,label,{size:2.6,fill:col,anchor:'middle',rot:-90}); };
+  /* 比例尺 100 mm */
+  Doc.prototype.scaleBar=function(x,y){
+    this.rect(x,y,100,4,{fill:'#fff'}); for(let i=0;i<10;i++) if(i%2===0) this.rect(x+i*10,y,10,4,{fill:'#0f172a'});
+    this.text(x,y+8,'0',{size:2.6}); this.text(x+100,y+8,'100 mm',{size:2.6,anchor:'end'});
+    this.text(x+104,y+3.5,'← 列印後用尺量，必須剛好 10 cm',{size:2.8,fill:'#b45309'}); };
+  Doc.prototype.header=function(title,sub){
+    this.text(10,12,title,{size:5.2,bold:true}); this.text(10,18,sub,{size:2.8,fill:'#475569'}); };
+  Doc.prototype.svg=function(){ return `<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297"><rect width="210" height="297" fill="#fff"/>${this.s.join('')}</svg>`; };
+  /* 一根「條狀」零件：水平，長 len、寬 w，holes＝距左端位置 */
+  Doc.prototype.bar=function(x,y,len,w,holes,name,opt){ opt=opt||{};
+    this.rect(x,y,len,w,{rx:opt.rx===undefined?w/2:opt.rx});
+    holes.forEach(h=>this.hole(x+h,y+w/2));
+    this.text(x,y-1.2,name,{size:2.8,bold:true});
+    /* 孔距尺寸（串聯） */
+    let prev=0; const pts=[0].concat(holes).concat([len]);
+    for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i]; if(b-a>0.01) this.dimH(x+a,x+b,y+w+3.2,String(+(b-a).toFixed(1)),opt.col); }
+  };
+  Doc.prototype.vbar=function(x,y,len,w,holes,name,opt){ opt=opt||{};
+    this.rect(x,y,w,len,{rx:opt.rx===undefined?0:opt.rx});
+    holes.forEach(h=>this.hole(x+w/2,y+h));
+    this.text(x,y-1.2,name,{size:2.6,bold:true});
+    const pts=[0].concat(holes).concat([len]);
+    for(let i=1;i<pts.length;i++){ const a=pts[i-1], b=pts[i]; if(b-a>0.01) this.dimV(x+w+3.2,y+a,y+b,String(+(b-a).toFixed(1)),opt.col); }
+    if(opt.width!==false) this.dimH(x,x+w,y+len+3.2,String(w),opt.col);
+  };
+  function open(svg,title){
+    const w=window.open('','_blank'); if(!w){ alert('瀏覽器擋住了新視窗，請允許彈出視窗，或改用「下載 SVG」。'); return; }
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
+    w.document.close();
+  }
+  function download(svg,name){ const a=document.createElement('a'); a.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); a.download=name; a.click(); }
+  function preview(img,svg){ img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); }
+  return {Doc, open, download, preview};
+})();
+
+/* 蟲蟲危機製作圖：前身 80×25、後身 85×25 各 2 片（p.3）＋冰棒棍 */
+function buildFabSVG(){
+  const D=new FAB.Doc(), G='#b45309';
+  D.header('蟲蟲危機 製作圖（1:1，單位 mm）', `依目前設定：曲柄孔 ${P.hole}（${R_()} mm）・傳動連桿 ${P.Lp}・身體連桿 ${P.Lb}　｜　來源：Crawling Bug.ppt p.3–5；孔一律 Ø3`);
+  /* 身體板：孔在距上緣 5（推測），左邊＝前（齒輪盒那端） */
+  const plate=(x,y,len,holes,name)=>{ D.rect(x,y,len,BODY_H); holes.forEach(h=>D.hole(x+h.x,y+5)); D.text(x,y-1.5,name,{size:2.8,bold:true});
+    D.dimH(x,x+len,y+BODY_H+3.5,String(len)); D.dimV(x+len+3.5,y,y+BODY_H,String(BODY_H));
+    holes.forEach((h,i)=>{ D.dimH(x,x+h.x,y-5-i*4,String(h.x)+(h.g?'（推測）':''),h.g?G:undefined); });
+    D.dimV(x-3,y,y+5,'5',G); D.text(x+len-1,y+BODY_H-1.5,'前 →',{size:2.4,fill:'#64748b',anchor:'end'}); };
+  /* 前緣在右邊：孔位距「前緣」→ 換算成距左端 */
+  const fy=40;
+  [0,1].forEach(i=>plate(15+i*95, fy, FRONT_LEN, [{x:FRONT_LEN-P.pf,g:true}], i?'(第2片)':'前身 ×2（p.3）'));
+  const ry=fy+48;
+  [0,1].forEach(i=>plate(15+i*95, ry, REAR_LEN, [{x:REAR_LEN-P.pr,g:true},{x:REAR_LEN-P.pp,g:true}].sort((a,b)=>a.x-b.x), i?'(第2片)':'後身 ×2（p.3）'));
+  D.text(15,ry+36,'前身孔＝人字連桿；後身兩孔＝人字連桿、傳動連桿（用塑膠管隔開，p.11）。齒輪盒裝在前身上，曲柄軸高度見平面圖（推測）。',{size:2.4,fill:G});
+  /* 冰棒棍 */
+  const sy0=ry+50;
+  const stick=(y,L,name)=>{ D.rect(15,y,114,10,{rx:5,fill:'#fffbeb',stroke:'#cbd5e1',dash:true}); D.bar(15,y,L+10,10,[5,5+L],name);
+    if(L+10<113.5){ D.line(15+L+10,y-1,15+L+10,y+11,{stroke:'#dc2626',sw:0.3}); D.text(15+L+12,y+6.5,'切',{size:2.4,fill:'#dc2626'}); } };
+  stick(sy0, P.Lb, '身體連桿 ×4（人字形，p.4；圖上 2 支，同樣再做 2 支）');
+  stick(sy0+20, P.Lb, '');
+  stick(sy0+40, P.Lp, '傳動連桿 ×2（長度推測）');
+  /* 曲柄 50，孔4@5、孔3@15、孔2@25、孔1@45（p.5） */
+  const cy=sy0+62;
+  [0,1].forEach(i=>{ const x=15+i*70; D.bar(x,cy,50,10,[5,15,25,45], i?'':'曲柄（偏心連桿）×2（p.5）',{rx:1});
+  });
+  [0,1].forEach(i=>{ const x=15+i*70; ['孔4','孔3','孔2','孔1'].forEach((t,k)=>D.text(x+[5,15,25,45][k],cy+20.5,t,{size:2.2,anchor:'middle',fill:'#0891b2'})); });
+  D.text(160,cy+6,`目前用：孔 ${P.hole}`,{size:3,bold:true,fill:'#0891b2'});
+  D.text(160,cy+10.5,'孔1 套齒輪盒軸',{size:2.4,fill:'#475569'});
+  const ny=250;
+  D.text(10,ny,'組裝：曲柄孔1 套齒輪盒軸，內側用平齒輪或塑膠管撐住（p.8）；前身＋齒輪盒＋連桿用螺絲螺帽組合，不要鎖死（p.9）；前後身連桿用塑膠管隔開（p.10）。',{size:2.5});
+  D.text(10,ny+4.5,'黃色＝推測（講義沒標）：身體板孔位、傳動連桿長。請先量實車再鑽孔。',{size:2.5,fill:G});
+  D.scaleBar(10,ny+12);
+  D.text(10,290,'列印：選「實際大小／100%」，不要「符合頁面」。蟲蟲危機連桿比例模擬器 產生',{size:2.4,fill:'#64748b'});
+  return D.svg();
+}
+
+/* ===================== 音效 ===================== */
+let actx=null;
+function initAudio(){ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); }
+function beep(f,d){ if(!soundOn||!actx) return; const o=actx.createOscillator(),g=actx.createGain(); o.frequency.value=f; g.gain.value=.15; o.connect(g); g.connect(actx.destination); o.start(); g.gain.exponentialRampToValueAtTime(0.001,actx.currentTime+d); o.stop(actx.currentTime+d); }
+let lastClick=0;
+function tick(){ if(!soundOn||!actx) return; const now=actx.currentTime; if(now-lastClick<0.12) return; lastClick=now;
+  const len=Math.floor(actx.sampleRate*0.02), b=actx.createBuffer(1,len,actx.sampleRate), d=b.getChannelData(0); for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const s=actx.createBufferSource(); s.buffer=b; const f=actx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800; const g=actx.createGain(); g.gain.value=.12; s.connect(f); f.connect(g); g.connect(actx.destination); s.start(); }
+
+/* ===================== 輸入 ===================== */
+addEventListener('keydown',e=>{
+  if(!simStarted) return;
+  if(e.code==='Space'){ e.preventDefault(); togglePlay(); }
+  if(e.code==='ArrowRight'){ playing=false; $('btnPlay').textContent='▶ 播放'; stepCrank(dir*Math.PI/36); }
+  if(e.code==='ArrowLeft'){ playing=false; $('btnPlay').textContent='▶ 播放'; stepCrank(-dir*Math.PI/36); }
+  if(e.code==='KeyQ') reverseMotor();
+  if(e.code==='KeyV'){ camMode=(camMode+1)%4; camPreset(); }
+  if(e.code==='KeyR') camPreset();
+});
+function togglePlay(){ playing=!playing; $('btnPlay').textContent=playing?'⏸ 暫停':'▶ 播放'; }
+function reverseMotor(){ if(mode==='race'&&race.state==='go') return; dir=-dir; statsNow=cycleStats(SLOPE,dir); renderStats(); toast(dir>0?'馬達正轉':'馬達反轉'); }
+let gpPrev={};
+function pollGamepad(dt){
+  const gps=navigator.getGamepads?navigator.getGamepads():[]; const gp=gps&&[...gps].find(g=>g); if(!gp) return;
+  const btn=i=>gp.buttons[i]&&gp.buttons[i].pressed, edge=i=>{ const v=btn(i), r=v&&!gpPrev[i]; gpPrev[i]=v; return r; };
+  if(edge(0)) togglePlay(); if(edge(1)) reverseMotor(); if(edge(3)){ camMode=(camMode+1)%4; camPreset(); }
+  if(btn(15)) stepCrank(dir*dt*2); if(btn(14)) stepCrank(-dir*dt*2);
+  const dz=v=>Math.abs(v)<0.12?0:v; camYaw-=dz(gp.axes[2]||0)*dt*1.5; camPitch=Math.max(-0.1,Math.min(1.5,camPitch+dz(gp.axes[3]||0)*dt));
+}
+
+/* ===================== 主迴圈 ===================== */
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  let dt=clock.getDelta(); if(dt>0.1) dt=0.1;   /* 每幀只呼叫一次 */
+  pollGamepad(dt);
+  const simDt=dt*(mode==='race'?raceSlow:slow);
+  let moved=false;
+  if(simStarted && playing && (mode==='mech'||race.state==='go')){
+    const total=dir*P.rpm/60*2*Math.PI*simDt, n=Math.max(1,Math.ceil(Math.abs(total)/0.02));
+    for(let i=0;i<n;i++){ if(!stepCrank(total/n)) break; }
+    moved=true; tick();
+    if(mode==='race') raceUpdate(simDt);
+    if(mode==='mech' && Math.abs(Xf-MECH_X)>600){ const sh=Xf-MECH_X; Xf-=sh; Xr-=sh; speedX0-=sh; }
+  }
+  moverHold-=dt;
+  speedT+=moved?simDt:0; if(speedT>1){ lastSpeed=(Xf-speedX0)/speedT/10; speedX0=Xf; speedT=0; }
+  if(prevSt){ updateMeshes(prevSt,theta); robot.position.x = Xf/10; rearG.position.x = (Xr-Xf); }
+  $('hudTheta').textContent=(((theta*180/Math.PI)%360+360)%360).toFixed(0);
+  $('hudGap').textContent=prevSt?prevSt.gap.toFixed(0):'—';
+  $('hudMover').textContent= moverHold>0 ? (lastMover==='F'?'前身':'後身') : '—';
+  $('hudSpeed').textContent=lastSpeed.toFixed(2);
+  if(mode==='race') $('hudTime').textContent=race.t.toFixed(2);
+  updateCamera(); draw2D(); renderer.render(scene,activeCam);
+}
+function onResize(){
+  const W=innerWidth,H=innerHeight; renderer.setSize(W,H,true); camera.aspect=W/H;
+  const open=!$('panel').classList.contains('closed');
+  [camera,orthoCam].forEach(c=>{ if(W>=1024&&open) c.setViewOffset(W,H,-190,0,W,H); else if(W<1024&&open) c.setViewOffset(W,H,0,H*0.18,W,H); else c.clearViewOffset(); });
+  orthoCam.top=-1; camera.updateProjectionMatrix(); orthoCam.updateProjectionMatrix();
+  $('topbtns').style.right=W<1024?'8px':'300px'; $('topbtns').style.top=W<1024?'118px':'8px';
+}
+addEventListener('resize',onResize);
+
+document.querySelectorAll('.tabbtn[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+$('btnPlay').addEventListener('click',togglePlay);
+$('btnRev').addEventListener('click',reverseMotor);
+$('sSlow').addEventListener('input',e=>{ slow=+e.target.value; $('vSlow').textContent=slow; });
+$('sRaceSlow').addEventListener('input',e=>{ raceSlow=+e.target.value; $('vRaceSlow').textContent=raceSlow; });
+$('btnPreset0').addEventListener('click',()=>{ P=Object.assign({},DEF); onParamsChanged(); });
+$('btnAddCmp').addEventListener('click',addCmp);
+$('btnClrCmp').addEventListener('click',()=>{ cmpRows=[]; $('cmpBody').innerHTML=''; });
+$('btnRaceStart').addEventListener('click',raceStart);
+$('btnRaceReset').addEventListener('click',raceReset);
+$('btnPanel').addEventListener('click',()=>{ $('panel').classList.toggle('closed'); onResize(); });
+$('btnClose').addEventListener('click',()=>{ $('panel').classList.add('closed'); onResize(); });
+$('btnHelp').addEventListener('click',()=>$('help').classList.remove('hidden'));
+$('btnHelpClose').addEventListener('click',()=>$('help').classList.add('hidden'));
+$('btnSound').addEventListener('click',()=>{ initAudio(); soundOn=!soundOn; $('btnSound').textContent='音效：'+(soundOn?'開':'關'); if(actx&&actx.state==='suspended') actx.resume(); });
+$('btnFabPrint').addEventListener('click',()=>FAB.open(buildFabSVG(),'蟲蟲危機_製作圖_1比1'));
+$('btnFabSvg').addEventListener('click',()=>FAB.download(buildFabSVG(),'蟲蟲危機_製作圖_1比1.svg'));
+$('btnPlanBig').addEventListener('click',()=>{ drawPlan($('planBig')); $('planModal').classList.remove('hidden'); });
+$('btnPlanClose').addEventListener('click',()=>$('planModal').classList.add('hidden'));
+$('btnPlanPng').addEventListener('click',savePlanPng); $('btnPlanPng2').addEventListener('click',savePlanPng);
+$('btnStart').addEventListener('click',()=>{ $('intro').classList.add('hidden'); simStarted=true;
+  if(!localStorage.getItem('bugHelpSeen')){ $('help').classList.remove('hidden'); localStorage.setItem('bugHelpSeen','1'); }
+  if(innerWidth<1024){ $('panel').classList.add('closed'); onResize(); } });
+$('srcTable').innerHTML=SRC_ROWS.map(r=>`<tr><td style="text-align:left" class="${r[2]?'tag-guess':''}">${r[0]}</td><td style="text-align:left" class="${r[2]?'tag-guess':'src'}">${r[1]}</td></tr>`).join('');
+
+buildViewBar(); buildSliders(); setSlope(0); resetPose(MECH_X); onParamsChanged(); onResize(); camPreset();
+if(location.hash==='#race') setTab('race');
+animate();
+</script>
+</body>
+</html>

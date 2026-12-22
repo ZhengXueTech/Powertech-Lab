@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PowerTech 研發站</title>
+<meta name="claude:search" content="PowerTech 競賽練習與製作網站，把觸控組仿生獸比例模擬器、遙控組清道達人與三分高手模擬器、1:1 製作圖和齒輪盒組裝教學集中在一個入口。從首頁選作品，在同一頁內切換。深灰底、金橘強調色。">
+<meta name="robots" content="noindex,nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@800&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#24282E;--deep:#1B1E23;--card:#2E333A;--line:#444A53;--fg:#fff;--mut:#B4B9C1;--acc:#E8922E}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+nav{flex:none;background:var(--deep);border-bottom:1px solid var(--line)}
+.row{display:flex;overflow-x:auto;scrollbar-width:none;padding:0 12px}
+.row::-webkit-scrollbar{display:none}
+.row button{flex:none;white-space:nowrap;min-height:44px;padding:0 14px;color:var(--mut);border-bottom:3px solid transparent}
+.row button:hover{color:var(--fg)}
+.row button.on{color:var(--fg);font-weight:700;border-color:var(--acc)}
+.row .home{color:var(--fg);font-weight:900;font-size:17px}
+#sub{background:var(--bg)}
+#sub button{min-height:40px;font-size:15px}
+main{flex:1;min-height:0;position:relative}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#05070d}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut)}
+#home{position:absolute;inset:0;overflow-y:auto;background:var(--bg)}
+.in{max-width:1240px;margin:0 auto;padding:0 20px 56px}
+header{padding:36px 0 4px}
+.crew{font:800 20px/1 "Big Shoulders Stencil Display","Noto Sans TC",sans-serif;letter-spacing:.06em;color:var(--acc)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.1;font-weight:900;margin:8px 0 10px}
+header p{margin:0;color:var(--mut);max-width:44em}
+h2{font-size:24px;font-weight:900;margin:36px 0 2px}
+.note{margin:0 0 14px;color:var(--mut);font-size:15px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.open span{padding:10px 12px 12px}.open b{font-size:16px}}
+.item{display:flex;flex-direction:column;background:var(--card);border-radius:10px;overflow:hidden}
+.open{display:block;flex:1;width:100%;padding:0;text-align:left}
+.open img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#05070d}
+.open:hover b{text-decoration:underline;text-decoration-color:var(--acc);text-underline-offset:4px}
+.open span{display:block;padding:12px 14px 14px}
+.open b{display:block;font-size:18px}
+.open small{display:block;font-size:14px;color:var(--mut)}
+.fab{min-height:44px;border-top:1px solid var(--line);color:var(--acc);font-weight:700;font-size:15px}
+.fab:hover{background:#383E46}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:90vw;background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:8px;font-weight:700;z-index:9}
+</style>
+</head>
+<body>
+<nav aria-label="網站選單"><div class="row" id="top"></div><div class="row" id="sub" hidden></div></nav>
+<main>
+  <div id="wait" hidden>載入中…</div>
+  <div id="frames"></div>
+  <div id="home"><div class="in">
+    <header><div class="crew">ZERO CREW</div><h1>PowerTech 研發站</h1>
+    <p>模擬器、製作圖和齒輪盒教學都在這裡。點一個作品就會在這一頁打開，上方選單隨時可以換。</p></header>
+    <div id="groups"></div>
+  </div></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+/* 要加新作品：在這裡加一列，再把檔案寫進 build.py 的 SOURCES。
+   欄位：代號, 名稱, 說明, 檔案代號（省略＝同代號）, 模擬器項目, 有沒有 1:1 製作圖 */
+const GROUPS=[
+ {id:'touch',name:'觸控組',note:'國小接力：萬獸之王、機器戰鼠、螞蟻雄兵。國中接力：萬獸之王、五分火車、蟲蟲危機。',items:[
+  {k:'tiger',n:'萬獸之王',d:'連桿比例與星際折返實測',fab:1},
+  {k:'mouse',n:'機器戰鼠',d:'懸臂比例與拚抖爬坡實測',fab:1},
+  {k:'ant',n:'螞蟻雄兵',d:'三節身體、腳數與接力實測',fab:1},
+  {k:'train',n:'五分火車',d:'踏板與曲柄比例、接力實測',fab:1},
+  {k:'bug',n:'蟲蟲危機',d:'曲柄換孔比較與一步一趨實測',fab:1}]},
+ {id:'sweepers',name:'清道達人',note:'遙控組。先開模擬器練操作，再看收球機構怎麼做。',items:[
+  {k:'sweep',f:'sim',ev:'sweep',n:'清道達人模擬器',d:'照實機遙控器練習收球與倒球'},
+  {k:'manual',n:'收球製作圖',d:'收球新版製作書的圖面'},
+  {k:'intake',n:'收球 3D 比較',d:'不同收球機構並排看'},
+  {k:'seam',n:'接縫與轉向',d:'過場地接縫和轉彎的情形'}]},
+ {id:'shooters',name:'三分高手',note:'遙控組。籃框尺寸每年不同，模擬器裡可以調。',items:[
+  {k:'three',f:'sim',ev:'three',n:'三分高手模擬器',d:'三種發射車型，練投球與補球'},
+  {k:'sf3d',n:'活塞砲管 3D',d:'砲管構造與動作'},
+  {k:'sfsim',n:'落點模擬',d:'調仰角和力道看落點'},
+  {k:'sfman',n:'砲管製作圖',d:'活塞砲管新版的圖面'}]},
+ {id:'gearbox',name:'齒輪盒',note:'每一種作品都會用到。',items:[
+  {k:'gb3d',n:'組裝與上油 3D',d:'逐步組裝、刮軸孔、上油位置與練習'},
+  {k:'gear',n:'新齒輪盒講義',d:'零件、檔位與組裝說明'}]}
+];
+GROUPS.forEach(g=>g.items=g.items.filter(i=>![].includes(i.k)));   /* 建置時拿掉的頁面 */
+const THUMBS={"tiger": "t/tiger.jpg", "mouse": "t/mouse.jpg", "ant": "t/ant.jpg", "train": "t/train.jpg", "bug": "t/bug.jpg", "sweep": "t/sweep.jpg", "manual": "t/manual.jpg", "intake": "t/intake.jpg", "seam": "t/seam.jpg", "three": "t/three.jpg", "sf3d": "t/sf3d.jpg", "sfsim": "t/sfsim.jpg", "sfman": "t/sfman.jpg", "gb3d": "t/gb3d.jpg", "gear": "t/gear.jpg"};
+const PAGES=null;   /* 單一檔版：各頁內容；線上版為 null，改讀 p/ 資料夾 */
+const $=i=>document.getElementById(i);
+const ITEM={},GROUP={};
+GROUPS.forEach(g=>g.items.forEach(i=>{i.f=i.f||i.k;ITEM[i.k]=i;GROUP[i.k]=g;}));
+
+$('top').innerHTML='<button class="home" data-go="home">研發站首頁</button>'+GROUPS.map(g=>`<button data-go="${g.items[0].k}" data-g="${g.id}">${g.name}</button>`).join('');
+$('groups').innerHTML=GROUPS.map(g=>`<section><h2>${g.name}</h2><p class="note">${g.note}</p><div class="grid">${g.items.map(i=>
+ `<div class="item"><button class="open" data-go="${i.k}"><img src="${THUMBS[i.k]}" alt="" loading="lazy"><span><b>${i.n}</b><small>${i.d}</small></span></button>${i.fab?`<button class="fab" data-go="${i.k}" data-tab="fab">1:1 製作圖</button>`:''}</div>`).join('')}</div></section>`).join('');
+
+const live=new Map();                                  /* 檔案代號 → {el,ready,queue} */
+const MAX=matchMedia('(max-width:800px)').matches?3:12; /* 手機記憶體小，只留最近 3 頁 */
+function frame(f){
+  let o=live.get(f);
+  if(o){live.delete(f);live.set(f,o);return o;}
+  const el=document.createElement('iframe');
+  o={el,ready:false,queue:[]};live.set(f,o);
+  el.allow='fullscreen';
+  el.addEventListener('load',()=>{o.ready=true;o.queue.splice(0).forEach(m=>el.contentWindow.postMessage(m,'*'));if(!el.hidden)el.contentWindow.focus();});
+  if(PAGES)el.srcdoc=PAGES[f];else el.src='p/'+f+'.html';
+  $('frames').append(el);
+  while(live.size>MAX){const [k,x]=live.entries().next().value;x.el.remove();live.delete(k);}
+  return o;
+}
+const tell=(o,m)=>o.ready?o.el.contentWindow.postMessage(m,'*'):o.queue.push(m);
+let now='';
+function show(k,tab){
+  const it=ITEM[k];if(!it)k='home';
+  $('home').hidden=!!it;$('wait').hidden=$('sub').hidden=!it;
+  const g=GROUP[k];
+  document.querySelectorAll('#top button').forEach(b=>b.classList.toggle('on',it?b.dataset.g===g.id:b.dataset.go==='home'));
+  if(it){
+    $('sub').innerHTML=g.items.map(i=>`<button data-go="${i.k}"${i.k===k?' class="on" aria-current="page"':''}>${i.n}</button>`).join('');
+    const o=frame(it.f);o.el.title=it.n;
+    live.forEach(x=>x.el.hidden=x!==o);
+    if(it.ev)tell(o,{ptEv:it.ev});
+    if(tab)tell(o,{ptTab:tab});
+    if(o.ready)o.el.contentWindow.focus();
+    const on=$('sub').querySelector('.on');$('sub').scrollLeft=on.offsetLeft-60;
+  }else live.forEach(x=>x.el.hidden=true);
+  now=k;
+}
+function go(k,tab){show(k,tab);if(location.hash!=='#'+k)try{location.hash=k;}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go,b.dataset.tab);});
+addEventListener('hashchange',()=>{const k=location.hash.slice(1)||'home';if(k!==now)show(k);});
+
+let tt;function toast(s){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,4000);}
+/* 線上版：內頁要存檔時由外層代存 */
+const dl=window.claude&&claude.use?claude.use('downloads').catch(()=>null):Promise.resolve(null);
+addEventListener('message',async e=>{
+  if(!e.data||![...live.values()].some(o=>o.el.contentWindow===e.source))return;
+  if(e.data.ptEvIs){const i=Object.values(ITEM).find(i=>i.ev===e.data.ptEvIs);if(i&&ITEM[now]&&ITEM[now].ev&&now!==i.k)go(i.k);return;}
+  if(!e.data.ptSave)return;
+  const d=await Promise.race([dl,new Promise(r=>setTimeout(r,8000,null))]);
+  if(!d){toast('這個畫面不能下載，請改用單一檔版。');return;}
+  try{await d.save(e.data.ptSave);toast('已下載 '+e.data.ptSave.filename);}
+  catch(x){toast(x&&x.code==='declined'?'已取消下載':'下載沒有成功，請再按一次');}
+});
+show(location.hash.slice(1)||'home');
+}
+</script>
+</body>
+</html>

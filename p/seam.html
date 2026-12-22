@@ -1,0 +1,824 @@
+<!doctype html><html lang="zh-Hant"><head>
+<script>/* 研發站橋接：讓「頁內分頁切換、下載、列印」在整合網站裡也能用。
+   線上版（ONLINE=true）的瀏覽框不准直接下載和列印，所以改請外層網站代為存檔；列印改成 A4 1:1 PDF。 */
+(()=>{
+const ONLINE=false;
+const $=i=>document.getElementById(i);
+let ev='';
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data)return;
+  if(e.data.ptEv&&window.__qd){if(window.__qd.EV!==e.data.ptEv)window.__qd.setEvent(e.data.ptEv);ev=e.data.ptEv;}
+  if(e.data.ptTab){   /* 直接開某個分頁：先關掉開場和說明，手機把面板打開 */
+    if($('intro')&&!$('intro').classList.contains('hidden')&&$('btnStart'))$('btnStart').click();
+    if($('help'))$('help').classList.add('hidden');
+    if($('panel')&&$('panel').classList.contains('closed')&&$('btnPanel'))$('btnPanel').click();
+    const b=document.querySelector('.tabbtn[data-tab="'+e.data.ptTab+'"]');if(b)b.click();
+  }
+});
+/* 在模擬器裡切換清道達人／三分高手時，上方選單跟著換 */
+setInterval(()=>{if(ev&&window.__qd&&window.__qd.EV!==ev){ev=window.__qd.EV;parent.postMessage({ptEvIs:ev},'*');}},400);
+const bytes=url=>{const i=url.indexOf(','),b=url.slice(i+1);
+  if(!/;base64/.test(url.slice(0,i)))return new TextEncoder().encode(decodeURIComponent(b));
+  const s=atob(b),u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k);return u;};
+const click=HTMLAnchorElement.prototype.click;
+/* data: 網址在有些瀏覽器會丟掉中文檔名，一律改用 Blob */
+HTMLAnchorElement.prototype.click=function(){
+  if(!(this.download&&this.href.startsWith('data:')))return click.call(this);
+  if(ONLINE)return send(this.download,bytes(this.href));
+  const type=this.href.slice(5).split(/[;,]/)[0],u=URL.createObjectURL(new Blob([bytes(this.href)],{type}));
+  this.href=u;click.call(this);setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+if(!ONLINE)return;
+function send(filename,data){parent.postMessage({ptSave:{filename,data}},'*');}
+/* 一頁 A4 PDF：300 dpi 圖，頁面固定 210×297 mm，印 100% 就是 1:1 */
+function pdf(jpg,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let n=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);n+=u.length;};
+  const obj=(i,x)=>{off[i]=n;add(i+' 0 obj\n');add(x);};
+  const W=(210/25.4*72).toFixed(3),H=(297/25.4*72).toFixed(3),c='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  obj(4,'<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream\nendobj\n');
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  const out=new Uint8Array(n);let p=0;for(const u of parts){out.set(u,p);p+=u.length;}return out;
+}
+window.open=()=>{let html='';return {document:{write(t){html+=t;},close(){
+  const svg=(html.match(/<svg[\s\S]*?<\/svg>/)||[])[0],name=(html.match(/<title>([^<]*)/)||[])[1]||'製作圖';if(!svg)return;
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    send(name+'.pdf',pdf(bytes(c.toDataURL('image/jpeg',.93)),c.width,c.height));};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}}};};
+addEventListener('DOMContentLoaded',()=>{const b=$('btnFabPrint');if(b)b.textContent='⬇ 下載 PDF（列印用）';});
+})();
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body><title>清道達人接縫模擬器</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Share+Tech+Mono&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* 版面：上方 3D 場景＋右側參數面板；下方兩張側視剖面卡（現行版 / 改良版）並排比較 */
+:root{
+  --bg:#070b14; --panel:#0d1424; --panel2:#111a2e; --line:#1e2a45; --fg:#dbe4f3; --mut:#8796b4;
+  --cur:#f5a524; --nxt:#22d3ee; --bad:#f43f5e; --ok:#34d399; --warn:#fbbf24; --wood:#c9a26b;
+  --f-disp:"Orbitron","Noto Sans TC",sans-serif;
+  --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-mono:"Share Tech Mono","Noto Sans TC",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--f-body);font-size:14px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 28px}
+.hud{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:12px}
+.hud h1{font-family:var(--f-disp);font-size:clamp(17px,2.4vw,22px);letter-spacing:.06em;margin:0;text-wrap:balance}
+.hud h1 b{color:var(--nxt);font-weight:700}
+.hud .ver{font-family:var(--f-mono);color:var(--mut);font-size:13px;letter-spacing:.08em}
+.hud p{margin:0;color:var(--mut);flex-basis:100%;max-width:70ch}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+@media (max-width:1023px){.layout{grid-template-columns:minmax(0,1fr)}}
+.stage{display:flex;flex-direction:column;gap:14px;min-width:0}
+.view{position:relative;height:clamp(300px,46vh,520px);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 30%,#14213d 0%,#070b14 75%)}
+.view canvas{display:block;width:100%;height:100%;touch-action:none}
+.tag3d{position:absolute;transform:translate(-50%,-100%);font-family:var(--f-mono);font-size:12px;padding:2px 8px;border-radius:4px;
+  pointer-events:none;white-space:nowrap;background:rgba(7,11,20,.8);border:1px solid currentColor}
+.bar{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+.bar .grp{display:flex;gap:6px;pointer-events:auto;flex-wrap:wrap}
+.btn{font-family:var(--f-body);font-size:13px;color:var(--fg);background:rgba(13,20,36,.88);border:1px solid var(--line);border-radius:6px;
+  padding:6px 11px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+.btn:hover{border-color:#36507f}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--nxt);outline-offset:2px}
+.btn.pri{background:#0e7490;border-color:#22d3ee;color:#ecfeff;font-weight:700}
+.btn.on{border-color:var(--nxt);color:var(--nxt)}
+.hint{position:absolute;top:10px;left:12px;font-family:var(--f-mono);font-size:12px;color:var(--mut);pointer-events:none}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:760px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.card.cur{border-top:3px solid var(--cur)} .card.nxt{border-top:3px solid var(--nxt)}
+.chead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chead h2{margin:0;font-size:15px;font-weight:700}
+.cur .chead h2{color:var(--cur)} .nxt .chead h2{color:var(--nxt)}
+.pill{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.pill.run{color:var(--fg);border-color:#36507f}.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.bad{color:var(--bad);border-color:var(--bad)}
+.prof{width:100%;aspect-ratio:2.5/1;max-width:100%;display:block;border-radius:6px;background:#0a1120;border:1px solid var(--line)}
+.reason{min-height:1.5em;font-weight:500}
+.reason.bad{color:var(--bad)} .reason.ok{color:var(--ok)} .reason .w{color:var(--warn);font-weight:400;display:block;font-size:13px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+.m{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line);padding-bottom:3px;font-size:13px}
+.m span{color:var(--mut)} .m b{font-family:var(--f-mono);font-weight:400;font-variant-numeric:tabular-nums}
+.force{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+.ftrack{position:relative;height:10px;border-radius:5px;background:#16213a;overflow:hidden}
+.ffill{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--ok);transition:width .08s}
+.fcap{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--fg)}
+.scan{font-size:13px;background:var(--panel2);border-radius:6px;padding:8px 10px}
+.scan b{font-family:var(--f-mono);font-size:15px;font-weight:400}
+.cur .scan b{color:var(--cur)} .nxt .scan b{color:var(--nxt)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel h3{margin:0 0 8px;font-family:var(--f-disp);font-size:12px;letter-spacing:.14em;color:var(--mut);font-weight:500}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;margin-bottom:8px}
+.row label{font-size:13px}
+.row output{font-family:var(--f-mono);color:var(--nxt);font-variant-numeric:tabular-nums;font-size:13px}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--nxt)}
+.row select{grid-column:1/-1;width:100%;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 6px;font-family:var(--f-body)}
+.row.dim{opacity:.4}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs .btn{flex:1}
+.tabs .btn.on.c{border-color:var(--cur);color:var(--cur)}
+.note{font-size:12.5px;color:var(--mut);margin:0}
+details{font-size:12.5px;color:var(--mut)} details summary{cursor:pointer;color:var(--fg)}
+details ul{padding-left:18px;margin:6px 0 0}
+.turnwrap{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.th{margin:0 0 4px;font-family:var(--f-disp);font-size:13px;letter-spacing:.12em;color:var(--fg)}
+.prof.tv{aspect-ratio:2/1}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.presets .btn{font-size:12px;padding:4px 8px}
+@media (prefers-reduced-motion:reduce){.ffill{transition:none}}
+</style>
+
+<header class="hud">
+  <h1>清道達人 <b>接縫模擬</b></h1><span class="ver">SEAM SIM v1.3</span>
+  <p>依「清道達人製作書 2024/10/26 改版」的尺寸與實車照片建模（滾刷與後腳支架在車頭、驅動輪在車尾）。兩台車開過同一條沒拼好的地板接縫，看哪個部位會卡住，以及改良版能多過幾 mm。</p>
+</header>
+
+<main class="layout">
+  <section class="stage">
+    <div class="view" id="view">
+      <canvas id="c3d"></canvas>
+      <div class="tag3d" id="tagCur" style="color:var(--cur)">現行版</div>
+      <div class="tag3d" id="tagNxt" style="color:var(--nxt)">改良版</div>
+      <div class="hint">拖曳旋轉・滾輪/雙指縮放</div>
+      <div class="bar">
+        <div class="grp">
+          <button class="btn pri" id="bPlay">▶ 開始</button>
+          <button class="btn" id="bReset">↺ 重來</button>
+          <button class="btn" id="bBack" aria-label="往回推">◀</button>
+          <button class="btn" id="bFwd" aria-label="往前推">▶▶</button>
+        </div>
+        <div class="grp">
+          <button class="btn on" data-view="oblique">斜角</button>
+          <button class="btn" data-view="side">側視</button>
+          <button class="btn" data-view="top">俯視</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cards">
+      <article class="card cur" id="cardCur">
+        <div class="chead"><h2>現行版 2024</h2><span class="pill" id="pillCur">待命</span></div>
+        <canvas class="prof" id="pCur"></canvas>
+        <div class="reason" id="rsCur"></div>
+        <div class="metrics" id="mtCur"></div>
+        <div class="force"><div>前進推力：需要 <b id="fqCur">–</b> ／ 可用 <b id="faCur">–</b></div><div class="ftrack"><div class="ffill" id="ffCur"></div><div class="fcap" id="fcCur"></div></div></div>
+        <div class="scan" id="scCur">計算中…</div>
+      </article>
+      <article class="card nxt" id="cardNxt">
+        <div class="chead"><h2>改良版 提案</h2><span class="pill" id="pillNxt">待命</span></div>
+        <canvas class="prof" id="pNxt"></canvas>
+        <div class="reason" id="rsNxt"></div>
+        <div class="metrics" id="mtNxt"></div>
+        <div class="force"><div>前進推力：需要 <b id="fqNxt">–</b> ／ 可用 <b id="faNxt">–</b></div><div class="ftrack"><div class="ffill" id="ffNxt"></div><div class="fcap" id="fcNxt"></div></div></div>
+        <div class="scan" id="scNxt">計算中…</div>
+      </article>
+    </div>
+    <div class="seg" style="justify-content:flex-end">
+      <span class="note" style="align-self:center">剖面圖：</span>
+      <button class="btn on" data-zoom="full">整台車</button>
+      <button class="btn" data-zoom="seam">放大接縫</button>
+    </div>
+    <div class="turnwrap">
+      <div><h3 class="th">原地轉向測試</h3>
+      <p class="note">從上面看：兩顆驅動輪一前一後反轉，車子繞驅動軸中心原地轉。車頭的支撐（後腳支架或小輪）會被「橫著」拖，紅色箭頭是它的側滑阻力。負載超過 100% 就轉不動（驅動輪打滑或馬達推不動）。</p></div>
+      <div class="cards">
+        <article class="card cur"><div class="chead"><h2>現行版 2024</h2><span class="pill" id="tpCur">–</span></div>
+          <canvas class="prof tv" id="tvCur"></canvas><div class="metrics" id="tmCur"></div></article>
+        <article class="card nxt"><div class="chead"><h2>改良版 提案</h2><span class="pill" id="tpNxt">–</span></div>
+          <canvas class="prof tv" id="tvNxt"></canvas><div class="metrics" id="tmNxt"></div></article>
+      </div>
+    </div>
+  </section>
+
+  <aside class="panel" id="panel">
+    <div>
+      <h3>地板接縫</h3>
+      <div class="presets">
+        <button class="btn" data-pre="0,0">拼得很平</button>
+        <button class="btn" data-pre="3,3">沒拼好 3mm</button>
+        <button class="btn" data-pre="0,8">縫隙 8mm</button>
+        <button class="btn" data-pre="8,2">高低差 8mm</button>
+        <button class="btn" data-pre="-5,4">往下 5mm</button>
+      </div>
+      <div class="row"><label for="tH">高低差（正＝往上、負＝往下）</label><output id="oH"></output><input type="range" id="tH" min="-12" max="20" step="0.5"></div>
+      <div class="row"><label for="tW">縫寬</label><output id="oW"></output><input type="range" id="tW" min="0" max="30" step="0.5"></div>
+    </div>
+    <div>
+      <h3>行駛</h3>
+      <div class="seg" style="margin-bottom:10px">
+        <button class="btn on" data-dir="1">前進（車頭先過）</button>
+        <button class="btn" data-dir="-1">倒車（車尾先過）</button>
+      </div>
+      <div class="row"><label for="tQ">齒輪盒輸出扭力（每顆，估計）</label><output id="oQ"></output><input type="range" id="tQ" min="0.3" max="5" step="0.1"></div>
+      <div class="row"><label for="tS">播放速度</label><output id="oS"></output><input type="range" id="tS" min="0.25" max="3" step="0.25"></div>
+    </div>
+    <div>
+      <h3>車子參數</h3>
+      <div class="tabs"><button class="btn on c" data-tab="cur">現行版</button><button class="btn" data-tab="nxt">改良版</button></div>
+      <div id="form"></div>
+      <button class="btn" id="bDef" style="width:100%">還原這一版的預設值</button>
+    </div>
+    <details>
+      <summary>模型假設與估計值</summary>
+      <ul>
+        <li>配置依實車照片：滾刷在車頭下方（軸離地約 60 mm，軟片約 150 mm、上下各一排），後腳支架撐在車頭下方，驅動輪在車尾，後門與後門馬達在車尾頂部。</li>
+        <li>側板 175×150 mm（20.5 cm 切掉 3 cm）。驅動軸離車尾 60 mm、離側板底 35 mm（工作圖 01）；後腳支架在驅動軸前方 105 mm，平底冰棒棍的邊角當作半徑 2 mm。</li>
+        <li>總重約 550 g（密集板 210、齒輪盒 4×25、電池 180、軟片與冰棒棍 40、控制器 20），是估計值，用來算前後負重。電池盒在 A 區（車頭上方）時，大約一半重量壓在後腳支架上。</li>
+        <li>摩擦係數：光面輪 0.5、矽膠管輪 0.8、冰棒棍滑動 0.3；滾動阻力取車重 3%。軟片拖地的阻力沒有算進去。</li>
+        <li>準靜態模型：每移動 0.5 mm 重新求車身姿態，檢查有沒有部位插進地板、推力夠不夠。適合比較設計，不是精確的數值預測。</li>
+        <li>縫隙深度設為 15 mm。</li>
+        <li>原地轉向：車頭支撐離驅動軸 105 mm，側滑時用動摩擦（木頭 0.3、矽膠管 0.8）；驅動輪輪距 172 mm，抓地用靜摩擦（光面 0.5、矽膠管 0.8）。木頭小輪橫著拖的阻力跟木頭腳差不多，真正差很多的是有沒有套矽膠管、以及車頭壓了多少重量。</li>
+      </ul>
+    </details>
+    <p class="note">鍵盤：空白鍵 開始/暫停、R 重來、←/→ 手動推車、1/2/3 切視角。也支援手把左搖桿。</p>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+
+/* ===== 固定幾何（mm，車身座標：原點＝驅動軸，x 向車頭，y 向上）
+   [FIX 4] v1.2 依實車照片改正前後：驅動輪在車尾；後腳支架與滾刷在車頭下方；電池盒 A 區在車頭上方；後門在車尾 ===== */
+const PLATE_H=150, REAR=-60, FRONT=115, SUP_X=105, ROLLER_X=122;
+const INNER_W=150, GAP_DEPTH=15, TOL=0.3, CRR=0.03, RHO_SKID=Math.atan(0.3);
+const LANE={cur:140,nxt:-140};
+
+const DEFAULTS={
+  cur:{wheelD:100,tire:'bare',axleUp:35,rear:'flat',rearR:10,supTire:'bare',chamfer:0,batt:'front',baseDrop:0,rollerH:60,paddle:'soft',paddleLen:150,paddleClr:3},
+  nxt:{wheelD:100,tire:'silicone',axleUp:25,rear:'wheel',rearR:20,supTire:'bare',chamfer:15,batt:'axle',baseDrop:0,rollerH:60,paddle:'soft',paddleLen:150,paddleClr:3}
+};
+const D=JSON.parse(JSON.stringify(DEFAULTS));
+const TER={h:3,w:3};
+let dir=1, torque=1.5, speedMul=1, zoomMode='full', tab='cur';
+let simStarted=false, running=false;
+
+const FIELDS=[
+  {k:'wheelD',l:'驅動輪直徑（車尾）',t:'r',min:70,max:120,step:1,u:'mm'},
+  {k:'tire',l:'輪胎',t:'s',o:[['bare','光面密集板（μ≈0.5）'],['silicone','套矽膠管（μ≈0.8）']]},
+  {k:'axleUp',l:'輪軸離側板底',t:'r',min:12,max:45,step:1,u:'mm'},
+  {k:'rear',l:'後腳支架（車頭下方）',t:'s',o:[['flat','平底冰棒棍（滑動）'],['round','磨成圓弧（滑動）'],['wheel','改成小輪（滾動）']]},
+  {k:'rearR',l:'圓弧／小輪半徑',t:'r',min:5,max:30,step:1,u:'mm',dep:d=>d.rear!=='flat'},
+  {k:'supTire',l:'小輪輪緣',t:'s',o:[['bare','光面密集板'],['silicone','套矽膠管']],dep:d=>d.rear==='wheel'},
+  {k:'chamfer',l:'側板下角斜切',t:'r',min:0,max:25,step:1,u:'mm'},
+  {k:'batt',l:'電池盒位置',t:'s',o:[['front','A 區・車頭上方（現行）'],['mid','車身中間'],['axle','驅動輪正上方']]},
+  {k:'baseDrop',l:'底板後緣凸出側板底',t:'r',min:0,max:12,step:0.5,u:'mm'},
+  {k:'rollerH',l:'滾刷軸離地',t:'r',min:35,max:100,step:1,u:'mm'},
+  {k:'paddle',l:'滾刷',t:'s',o:[['soft','軟塑膠片（現行）'],['rigid','硬冰棒棍']]},
+  {k:'paddleLen',l:'軟片長度',t:'r',min:60,max:170,step:5,u:'mm',dep:d=>d.paddle==='soft'},
+  {k:'paddleClr',l:'硬棍尖端離地',t:'r',min:0,max:15,step:0.5,u:'mm',dep:d=>d.paddle==='rigid'}
+];
+
+/* ===== 由參數算出車身幾何 ===== */
+function geom(d){
+  const R=d.wheelD/2, a=d.axleUp, c=d.chamfer, pb=-a, pt=-a+PLATE_H;
+  const rr=d.rear==='flat'?2:d.rearR;
+  const rearC={x:SUP_X,y:-R+rr};          // 後腳支架接地圓心（在車頭下方）
+  const rollerC={x:ROLLER_X,y:d.rollerH-R};
+  const soft=d.paddle==='soft';
+  const Lp=soft?d.paddleLen:Math.max(10,d.rollerH-d.paddleClr);
+  const baseX=REAR+Math.max(7,c+2);
+  const pts=[];
+  pts.push({x:REAR,y:pb+c,n:'側板後下角',s:c>0?'側板後下角斜邊':'車底'});
+  if(c>0) pts.push({x:REAR+c,y:pb,n:'側板後下角',s:'車底'});
+  pts.push({x:baseX,y:pb-d.baseDrop,n:'底板後緣',s:'車底'});
+  pts.push({x:FRONT-c,y:pb,n:'側板前下角',s:c>0?'側板前下角斜邊':''});
+  if(c>0) pts.push({x:FRONT,y:pb+c,n:'側板前下角',s:''});
+  const bx={front:85,mid:30,axle:-5}[d.batt];
+  const parts=[[210,27.5,40],[50,0,0],[25,ROLLER_X-10,rollerC.y],[25,-40,pt+12],[40,ROLLER_X,rollerC.y],[20,30,60],[180,bx,pt-35]];
+  let m=0,sx=0,sy=0; for(const [mm,x,y] of parts){m+=mm;sx+=mm*x;sy+=mm*y;}
+  return {d,R,a,c,pb,pt,rr,rearC,rollerC,Lp,soft,baseX,bx,pts,cg:{x:sx/m,y:sy/m},mass:m,
+    mu:d.tire==='silicone'?0.8:0.5, rho:d.rear==='wheel'?0:RHO_SKID,
+    muSide:(d.rear==='wheel'&&d.supTire==='silicone')?0.8:0.3, // 原地轉向時車頭支撐側滑的摩擦（動摩擦）
+    rearName:{flat:'後腳支架',round:'圓弧腳',wheel:'小輪'}[d.rear]};
+}
+/* 軟片：碰到地面就貼地往車頭方向彎（照片中下排軟片的樣子） */
+function paddleSegs(g,a){
+  const dx=Math.sin(a),dy=-Math.cos(a),C=g.rollerC,floor=-g.R+0.5;
+  let l1=g.Lp,l2=0;
+  if(g.soft&&dy<0){const tf=(C.y-floor)/(-dy); if(tf<g.Lp){l1=Math.max(0,tf);l2=g.Lp-l1;}}
+  return {C,l1,l2,p1:{x:C.x+dx*l1,y:C.y+dy*l1},a};
+}
+
+/* ===== 地形 ===== */
+function makeTerrain(w,h){
+  h=Math.max(h,-GAP_DEPTH+1);
+  const segs=[{x1:-4000,x2:0,y:0}], corners=[{x:0,y:0}], vsegs=[];
+  if(w>0){ segs.push({x1:0,x2:w,y:-GAP_DEPTH}); corners.push({x:0,y:-GAP_DEPTH},{x:w,y:-GAP_DEPTH});
+    vsegs.push({x:0,y1:-GAP_DEPTH,y2:0},{x:w,y1:-GAP_DEPTH,y2:h}); }
+  else vsegs.push({x:0,y1:Math.min(0,h),y2:Math.max(0,h)});
+  segs.push({x1:w,x2:4000,y:h}); corners.push({x:w,y:h});
+  return {segs,corners,vsegs,w,h};
+}
+function terrainY(x,T){let b=-1e9;for(const s of T.segs){if(x>=s.x1&&x<=s.x2&&s.y>b)b=s.y;}return b;}
+function centerY(x,r,T){ // 半徑 r 的圓沿地形滾動時，圓心高度
+  let b=-1e9;
+  for(const s of T.segs){
+    let v;
+    if(x>=s.x1&&x<=s.x2) v=s.y+r;
+    else{const dx=x<s.x1?x-s.x1:x-s.x2; if(Math.abs(dx)>=r) continue; v=s.y+Math.sqrt(r*r-dx*dx);}
+    if(v>b)b=v;
+  }
+  return b;
+}
+
+/* ===== 求車身姿態：驅動輪與後支撐同時貼地 ===== */
+function solvePose(g,T,xa,sx){
+  const ya=centerY(xa,g.R,T);
+  const px=sx*g.rearC.x, py=g.rearC.y, L=Math.hypot(px,py), b=Math.atan2(py,px);
+  const f=th=>{const X=xa+L*Math.cos(b+th),Y=ya+L*Math.sin(b+th);return Y-centerY(X,g.rr,T);};
+  const lo=-0.7,hi=0.7,N=40; let prev=lo,fp=f(lo);
+  for(let i=1;i<=N;i++){
+    const t=lo+(hi-lo)*i/N, ft=f(t);
+    if(fp*ft<=0){let a=prev,c=t,fa=fp;for(let k=0;k<28;k++){const m=(a+c)/2,fm=f(m);if(fa*fm<=0)c=m;else{a=m;fa=fm;}}return{ya,th:(a+c)/2};}
+    prev=t;fp=ft;
+  }
+  return {ya,th:0};
+}
+
+/* ===== 在 xa 位置評估：幾何干涉 + 推力 ===== */
+function evaluate(g,T,xa,sx){
+  const {ya,th}=solvePose(g,T,xa,sx); const c=Math.cos(th),s=Math.sin(th);
+  const tw=p=>({x:xa+(sx*p.x)*c-p.y*s,y:ya+(sx*p.x)*s+p.y*c});
+  const W=g.mass*9.81/1000;
+  const res={xa,ya,th,sx,ok:true,reason:'',part:'',hit:null,warn:''};
+  const P=g.pts.map(p=>Object.assign(tw(p),{n:p.n,s:p.s}));
+  let minClr=Infinity;
+  for(const p of P){const t=terrainY(p.x,T),cl=p.y-t; if(cl<minClr)minClr=cl;
+    if(cl<-TOL&&res.ok){res.ok=false;res.part=p.n;res.hit={x:p.x,y:t};res.reason=p.n+'撞到接縫';}}
+  for(let i=0;i<P.length-1;i++){const A=P[i],B=P[i+1],x0=Math.min(A.x,B.x),x1=Math.max(A.x,B.x);
+    if(x1-x0<1e-6)continue;
+    for(const k of T.corners){if(k.x<x0||k.x>x1)continue;const yb=A.y+(k.x-A.x)/(B.x-A.x)*(B.y-A.y),cl=yb-k.y;
+      if(cl<minClr)minClr=cl;
+      if(cl<-TOL&&res.ok){res.ok=false;res.part=A.s;res.hit={x:k.x,y:k.y};res.reason=A.s+'卡在接縫邊上（托底）';}}}
+  // 滾刷：軟片碰到接縫會彎過去，只有硬冰棒棍會卡
+  const rc=tw(g.rollerC);
+  if(!g.soft){ let rHit=null;
+    for(const sg of T.segs){const px=Math.min(Math.max(rc.x,sg.x1),sg.x2);if(Math.hypot(rc.x-px,rc.y-sg.y)<g.Lp-TOL){rHit={x:px,y:sg.y};break;}}
+    if(!rHit)for(const v of T.vsegs){const py=Math.min(Math.max(rc.y,v.y1),v.y2);if(Math.hypot(rc.x-v.x,rc.y-py)<g.Lp-TOL){rHit={x:v.x,y:py};break;}}
+    if(rHit&&res.ok){res.ok=false;res.part='滾刷';res.hit=rHit;res.reason='滾刷（硬冰棒棍）打到地板接縫';} }
+  // 推力
+  const rearW=tw(g.rearC), cgW=tw(g.cg);
+  const slope=(r,x)=>(centerY(x+0.25,r,T)-centerY(x-0.25,r,T))/0.5;
+  const phiD=Math.atan(slope(g.R,xa)), phiR=Math.atan(slope(g.rr,rearW.x));
+  let Nd=W*(cgW.x-rearW.x)/(xa-rearW.x);
+  if(Nd>W*1.01&&res.ok){res.ok=false;res.part='重心';res.reason='重心跑到驅動輪前面，車頭會栽下';}
+  Nd=Math.max(0,Math.min(W,Nd)); const Nr=W-Nd;
+  const termD=Nd*Math.tan(phiD), angR=phiR+g.rho, termR=angR>=1.5?Infinity:Nr*Math.tan(angR);
+  const Freq=termD+termR+CRR*W, Fgrip=g.mu*Nd, Fmot=2*torque*0.0981/(g.R/1000), Favail=Math.min(Fgrip,Fmot);
+  Object.assign(res,{W,Nd,Nr,phiD,phiR,Freq,Favail,minClr,rearW,cgW,rc,P});
+  if(res.ok&&Freq>Favail){
+    res.ok=false;
+    if(!isFinite(termR)||termR>termD){
+      res.part='後支撐'; res.hit={x:rearW.x+Math.sin(phiR)*g.rr,y:rearW.y-Math.cos(phiR)*g.rr};
+      res.reason=!isFinite(termR)?g.rearName+'正面頂住接縫，推不過去':(Fmot<Fgrip?'馬達扭力不夠，推不動'+g.rearName:'驅動輪打滑，拖不動'+g.rearName);
+    }else{
+      res.part='驅動輪'; res.hit={x:xa+Math.sin(phiD)*g.R,y:ya-Math.cos(phiD)*g.R};
+      res.reason=Fmot<Fgrip?'馬達扭力不夠，驅動輪爬不上':'驅動輪打滑，爬不上接縫';
+    }
+  }
+  return res;
+}
+
+/* ===== 機器人狀態 ===== */
+const START=-240; const endX=()=>TER.w+240;
+let T=makeTerrain(TER.w,TER.h);
+const G={cur:geom(D.cur),nxt:geom(D.nxt)};
+const RB={cur:{x:START,stuck:false,done:false,ev:null,rang:0.4},nxt:{x:START,stuck:false,done:false,ev:null,rang:0.4}};
+function reEval(k){const r=RB[k];r.ev=evaluate(G[k],T,r.x,dir);r.stuck=!r.ev.ok&&r.x>START;}
+function resetRobots(){for(const k of ['cur','nxt']){const r=RB[k];r.x=START;r.done=false;r.stuck=false;r.ev=evaluate(G[k],T,r.x,dir);}}
+function advance(k,ds){
+  const r=RB[k],g=G[k]; if(ds===0)return;
+  const n=Math.max(1,Math.ceil(Math.abs(ds)/0.5)),st=ds/n;
+  for(let i=0;i<n;i++){
+    if(st>0&&(r.stuck||r.done))break;
+    const nx=Math.max(START,r.x+st), ev=evaluate(g,T,nx,dir);
+    if(st>0&&!ev.ok){r.x=nx;r.ev=ev;r.stuck=true;break;}
+    r.x=nx;r.ev=ev;
+    if(st<0){r.stuck=false;r.done=false;}
+    if(r.x>=endX()){r.done=true;break;}
+  }
+}
+
+/* ===== 可通過的最大高低差（分段計算，不卡畫面） ===== */
+let scanJobs=[], scanRes={cur:{},nxt:{}};
+function sweepOK(g,Tt){const e=Tt.w+240;for(let x=START;x<=e;x+=1){const ev=evaluate(g,Tt,x,dir);if(!ev.ok)return ev.reason;}return null;}
+function* scanGen(k,sign){
+  const g=G[k]; let last=0,why=null,zero=false;
+  for(let i=0;i<=40;i++){const h=sign*i*0.5; if(sign<0&&h<-12)break;
+    const r=sweepOK(g,makeTerrain(TER.w,h)); if(r){why=r;zero=i===0;break;} last=h; yield;}
+  scanRes[k][sign>0?'up':'down']={max:last,why,zero};
+}
+let scanTimer=null;
+function queueScan(){clearTimeout(scanTimer);scanTimer=setTimeout(()=>{scanRes={cur:{},nxt:{}};scanJobs=[scanGen('cur',1),scanGen('nxt',1),scanGen('cur',-1),scanGen('nxt',-1)];
+  $('scCur').textContent='計算中…';$('scNxt').textContent='計算中…';},150);}
+function runScans(budget){
+  const t0=performance.now();
+  while(scanJobs.length&&performance.now()-t0<budget){const r=scanJobs[0].next();if(r.done){scanJobs.shift();renderScan();}}
+}
+function renderScan(){
+  for(const k of ['cur','nxt']){const s=scanRes[k],el=$(k==='cur'?'scCur':'scNxt');
+    if(!s.up||!s.down){el.textContent='計算中…';continue;}
+    const fmt=v=>v.max>=20?'≥ 20':(v.why&&v.max===0?'< 0.5':v.max.toFixed(1));
+    const fmtD=v=>v.max<=-12?'≥ 12':(v.why&&v.max===0?'< 0.5':Math.abs(v.max).toFixed(1));
+    if(s.up.zero){el.innerHTML=`縫寬 ${TER.w} mm、${dir>0?'前進':'倒車'}時：<b>連沒有高低差的接縫都過不去</b><br><span style="color:var(--mut)">原因：${s.up.why}</span>`;continue;}
+    el.innerHTML=`縫寬 ${TER.w} mm、${dir>0?'前進':'倒車'}時最多可通過：往上 <b>${fmt(s.up)}</b> mm、往下 <b>${fmtD(s.down)}</b> mm`+
+      (s.up.why?`<br><span style="color:var(--mut)">往上的限制：${s.up.why}</span>`:'');}
+}
+
+/* ===== Three.js 場景 ===== */
+const cv=$('c3d'), view=$('view');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(35,1,5,20000);
+scene.add(new THREE.HemisphereLight(0xbcd4ff,0x2a1c10,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(300,700,500);scene.add(sun);
+const fill=new THREE.DirectionalLight(0x88ccff,0.3);fill.position.set(-400,200,-300);scene.add(fill);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:.05},o));
+const MAT={wood:M(0xc9a26b),base:M(0xb08550),mdf:M(0xa67c4a),tire:M(0x1f2937,{roughness:.6}),batt:M(0x1e3a8a),
+  gb:M(0xdbe7f5,{transparent:true,opacity:.55,roughness:.3}),stick:M(0xf1d9a7),flex:M(0x67e8f9,{transparent:true,opacity:.6,roughness:.2}),
+  roof:M(0xfacc15),floor:M(0xd6b37e),floor2:M(0xc8a46e),gap:M(0x111827),axle:M(0x9ca3af,{metalness:.6,roughness:.3})};
+const accMat={cur:M(0xf5a524,{emissive:0x5a3a00}),nxt:M(0x22d3ee,{emissive:0x064e5c})};
+
+function disposeTree(o){o.traverse(n=>{if(n.geometry)n.geometry.dispose();});}
+function box(w,h,d,mat,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);return m;}
+function cylZ(r,len,mat,x,y,z,seg=32){const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,seg),mat);m.rotation.x=Math.PI/2;m.position.set(x,y,z);return m;}
+
+function buildRobot(k){
+  const g=G[k],d=g.d; const grp=new THREE.Group(); grp.rotation.order='ZYX';
+  const sh=new THREE.Shape(); sh.moveTo(REAR,g.pb+g.c);
+  if(g.c>0)sh.lineTo(REAR+g.c,g.pb); sh.lineTo(FRONT-g.c,g.pb); if(g.c>0)sh.lineTo(FRONT,g.pb+g.c);
+  sh.lineTo(FRONT,g.pt);sh.lineTo(REAR,g.pt);sh.closePath();
+  const pg=new THREE.ExtrudeGeometry(sh,{depth:3,bevelEnabled:false});
+  const p1=new THREE.Mesh(pg,MAT.wood);p1.position.z=INNER_W/2;grp.add(p1);
+  const p2=new THREE.Mesh(pg,MAT.wood);p2.position.z=-INNER_W/2-3;grp.add(p2);
+  // 斜底板（往車尾斜）
+  const bx0=g.baseX,by0=g.pb-d.baseDrop+1.5,bx1=FRONT-6,by1=g.pb+24, bl=Math.hypot(bx1-bx0,by1-by0);
+  const bp=box(bl,3,INNER_W,MAT.base,(bx0+bx1)/2,(by0+by1)/2,0);bp.rotation.z=Math.atan2(by1-by0,bx1-bx0);grp.add(bp);
+  // 瓦楞板頂 + 識別色條
+  grp.add(box(FRONT-REAR,3,INNER_W+8,MAT.roof,(FRONT+REAR)/2,g.pt+1.5,0));
+  grp.add(box(FRONT-REAR,2,14,accMat[k],(FRONT+REAR)/2,g.pt+4,0));
+  // 驅動輪（車尾）
+  const wheels=[];
+  for(const z of [INNER_W/2+11,-INNER_W/2-11]){
+    const wg=new THREE.Group();wg.position.set(0,0,z);
+    wg.add(cylZ(g.R,4,MAT.mdf,0,0,0,48));
+    if(d.tire==='silicone'){const t=new THREE.Mesh(new THREE.TorusGeometry(g.R,2.4,8,48),MAT.tire);wg.add(t);}
+    wg.add(box(g.R*1.6,5,5.5,accMat[k],0,0,0));
+    grp.add(wg);wheels.push(wg);
+  }
+  grp.add(cylZ(1.5,INNER_W+30,MAT.axle,0,0,0,10));
+  for(const z of [INNER_W/2-18,-INNER_W/2+18])grp.add(box(42,24,30,MAT.gb,8,4,z));
+  // 電池盒（A 區或其他位置）
+  grp.add(box(58,28,62,MAT.batt,g.bx,g.pt-35,0));
+  // 後門（車尾）＋車頂後門馬達
+  grp.add(box(3,g.pt-g.pb-34,INNER_W-4,MAT.stick,REAR-3,(g.pt-12+g.pb+22)/2,0));
+  grp.add(box(30,24,40,MAT.gb,-35,g.pt+15,INNER_W/2-30));
+  // 後腳支架（車頭下方）
+  let rearWheel=null; const footTop=g.pb+6;
+  if(d.rear==='flat'){grp.add(box(10,footTop+g.R,INNER_W,MAT.stick,SUP_X,(footTop-g.R)/2,0));}
+  else if(d.rear==='round'){const yb=-g.R+g.rr;grp.add(box(10,Math.max(1,footTop-yb),INNER_W,MAT.stick,SUP_X,(footTop+yb)/2,0));
+    grp.add(cylZ(g.rr,INNER_W,MAT.mdf,SUP_X,yb,0,24));}
+  else{const yc=-g.R+g.rr;for(const z of [16,-16])grp.add(box(14,Math.max(1,footTop-yc+4),3,MAT.stick,SUP_X,(footTop+yc)/2,z));
+    rearWheel=new THREE.Group();rearWheel.position.set(SUP_X,yc,0);rearWheel.add(cylZ(g.rr,10,MAT.mdf,0,0,0,32));
+    rearWheel.add(box(g.rr*1.5,3,11,accMat[k],0,0,0));rearWheel.add(cylZ(1.2,36,MAT.axle,0,0,0,8));grp.add(rearWheel);}
+  // 滾刷（車頭下方）＋齒輪盒裝在側板外
+  grp.add(box(34,26,40,MAT.gb,ROLLER_X-14,g.rollerC.y,INNER_W/2+24));
+  const roller=new THREE.Group();roller.position.set(g.rollerC.x,g.rollerC.y,0);
+  roller.add(cylZ(1.5,INNER_W+50,MAT.axle,0,0,0,8));
+  roller.add(box(6,6,INNER_W,MAT.stick,0,0,0)); // 白色膠帶那一段
+  const rows=g.soft?2:4, arms=[];
+  for(let i=0;i<rows;i++){
+    const g1=new THREE.Group(),g2=new THREE.Group();
+    const zs=g.soft?[-62.5,-37.5,-12.5,12.5,37.5,62.5]:[-45,0,45];
+    for(const z of zs){
+      const gm=new THREE.BoxGeometry(g.soft?1.5:2.5,1,g.soft?18:12);gm.translate(0,0.5,0);
+      const m1=new THREE.Mesh(gm,g.soft?MAT.flex:MAT.stick);m1.position.z=z;g1.add(m1);
+      if(g.soft){const m2=new THREE.Mesh(gm,MAT.flex);m2.position.z=z;g2.add(m2);}
+    }
+    roller.add(g1);roller.add(g2);arms.push({g1,g2});
+  }
+  grp.add(roller);
+  return {grp,wheels,rearWheel,roller,arms};
+}
+function updateRoller(o,g,ang){
+  const rows=o.arms.length;
+  o.arms.forEach((A,i)=>{const ps=paddleSegs(g,ang+i*2*Math.PI/rows);
+    A.g1.rotation.z=ps.a+Math.PI;A.g1.scale.y=Math.max(0.001,ps.l1);
+    A.g2.visible=ps.l2>0.5;A.g2.position.set(ps.p1.x-ps.C.x,ps.p1.y-ps.C.y,0);A.g2.rotation.z=-Math.PI/2;A.g2.scale.y=Math.max(0.001,ps.l2);});
+}
+const R3={};
+function rebuildRobot(k){if(R3[k]){scene.remove(R3[k].grp);disposeTree(R3[k].grp);}R3[k]=buildRobot(k);scene.add(R3[k].grp);}
+
+let terrainGrp=null;
+function rebuildTerrain(){
+  if(terrainGrp){scene.remove(terrainGrp);disposeTree(terrainGrp);}
+  terrainGrp=new THREE.Group();const Z=760,TH=18;
+  terrainGrp.add(box(1400,TH,Z,MAT.floor,-700,-TH/2,0));
+  const h=T.h,w=T.w;
+  terrainGrp.add(box(1400,TH,Z,MAT.floor2,w+700,h-TH/2,0));
+  if(w>0)terrainGrp.add(box(w,4,Z,MAT.gap,w/2,-GAP_DEPTH-2,0));
+  // 場地邊欄（木柱）裝飾
+  for(let x=-1300;x<=1300;x+=60){const top=x<0?0:h;terrainGrp.add(box(14,40,14,MAT.mdf,x+(x>=0?w:0),top+20,-Z/2+20));}
+  scene.add(terrainGrp);
+}
+const markers={};
+for(const k of ['cur','nxt']){const m=new THREE.Mesh(new THREE.SphereGeometry(7,16,12),new THREE.MeshBasicMaterial({color:0xf43f5e,transparent:true,opacity:.85}));m.visible=false;scene.add(m);markers[k]=m;}
+
+/* ===== 相機（r128 無 OrbitControls，自寫） ===== */
+const camS={az:0.62,el:0.32,dist:1150,tx:0,ty:60};
+const VIEWS={oblique:{az:0.62,el:0.32,dist:1150},side:{az:0,el:0.04,dist:1050},top:{az:0.001,el:1.45,dist:1150}};
+function placeCam(){camS.tx=T.w/2;const {az,el,dist}=camS;
+  camera.position.set(camS.tx+dist*Math.cos(el)*Math.sin(az),camS.ty+dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));
+  camera.lookAt(camS.tx,camS.ty,0);}
+const ptrs=new Map(); let pinch0=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y);}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const p=ptrs.get(e.pointerId);
+  if(ptrs.size===1){camS.az-=(e.clientX-p.x)*0.006;camS.el=Math.min(1.5,Math.max(-0.05,camS.el+(e.clientY-p.y)*0.005));}
+  p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0>0){camS.dist=Math.min(3000,Math.max(300,camS.dist*pinch0/d));}pinch0=d;}
+  setViewBtn(null);});
+const endPtr=e=>{ptrs.delete(e.pointerId);pinch0=0;};
+cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+cv.addEventListener('wheel',e=>{e.preventDefault();camS.dist=Math.min(3000,Math.max(300,camS.dist*(1+Math.sign(e.deltaY)*0.08)));},{passive:false});
+function setViewBtn(v){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{Object.assign(camS,VIEWS[b.dataset.view]);setViewBtn(b.dataset.view);});
+
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(view);
+
+/* ===== 2D 側視剖面 ===== */
+function drawProfile(cvs,k){
+  const ctx=cvs.getContext('2d'),dpr=Math.min(2,window.devicePixelRatio||1);
+  const W=cvs.clientWidth,H=cvs.clientHeight; if(!W)return;
+  if(cvs.width!==Math.round(W*dpr)){cvs.width=Math.round(W*dpr);cvs.height=Math.round(H*dpr);}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const g=G[k],r=RB[k],ev=r.ev; if(!ev)return;
+  const acc=k==='cur'?'#f5a524':'#22d3ee';
+  let ww,cx,cy;
+  if(zoomMode==='full'){ww=600;cx=r.x+dir*(-30);cy=(ww*H/W)/2-45;}
+  else{ww=170;cx=T.w/2;cy=(ww*H/W)/2-28;}
+  const sc=W/ww, X=x=>(x-cx)*sc+W/2, Y=y=>H/2-(y-cy)*sc;
+  // 格線
+  const step=zoomMode==='full'?50:10;
+  ctx.strokeStyle='rgba(135,150,180,.12)';ctx.lineWidth=1;ctx.beginPath();
+  for(let x=Math.floor((cx-ww/2)/step)*step;x<cx+ww/2;x+=step){ctx.moveTo(X(x),0);ctx.lineTo(X(x),H);}
+  for(let y=Math.floor((cy-ww)/step)*step;y<cy+ww;y+=step){ctx.moveTo(0,Y(y));ctx.lineTo(W,Y(y));}
+  ctx.stroke();
+  // 地板
+  ctx.fillStyle='#8b6a3e';
+  for(const s of T.segs){ctx.fillRect(X(Math.max(s.x1,cx-ww)),Y(s.y),(Math.min(s.x2,cx+ww)-Math.max(s.x1,cx-ww))*sc,H);}
+  ctx.fillStyle='#c9a26b';
+  for(const s of T.segs){if(s.y>-GAP_DEPTH+0.1||T.w===0)ctx.fillRect(X(Math.max(s.x1,cx-ww)),Y(s.y),(Math.min(s.x2,cx+ww)-Math.max(s.x1,cx-ww))*sc,Math.max(2,3*sc));}
+  if(T.w>0){ctx.fillStyle='#0b0f18';ctx.fillRect(X(0),Y(-0.01),T.w*sc,(GAP_DEPTH)*sc);}
+  // 變換
+  const c=Math.cos(ev.th),s=Math.sin(ev.th),sx=dir;
+  const tw=p=>({x:ev.xa+(sx*p.x)*c-p.y*s,y:ev.ya+(sx*p.x)*s+p.y*c});
+  const poly=(pts,fill,stroke,lw=1.5)=>{ctx.beginPath();pts.forEach((p,i)=>{const q=tw(p);i?ctx.lineTo(X(q.x),Y(q.y)):ctx.moveTo(X(q.x),Y(q.y));});ctx.closePath();
+    if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();}};
+  const circ=(p,rad,fill,stroke,lw=1.5,dash)=>{const q=tw(p);ctx.beginPath();ctx.arc(X(q.x),Y(q.y),rad*sc,0,Math.PI*2);
+    if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.setLineDash(dash||[]);ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke();ctx.setLineDash([]);}};
+  // 側板
+  const out=[{x:REAR,y:g.pb+g.c}];if(g.c>0)out.push({x:REAR+g.c,y:g.pb});out.push({x:FRONT-g.c,y:g.pb});if(g.c>0)out.push({x:FRONT,y:g.pb+g.c});
+  out.push({x:FRONT,y:g.pt},{x:REAR,y:g.pt});
+  poly(out,'rgba(201,162,107,.22)',acc,1.6);
+  // 底板（往車尾斜）
+  const b0=tw({x:g.baseX,y:g.pb-g.d.baseDrop}),b1=tw({x:FRONT-6,y:g.pb+24});
+  ctx.strokeStyle='#b08550';ctx.lineWidth=Math.max(1.5,3*sc);ctx.beginPath();ctx.moveTo(X(b0.x),Y(b0.y));ctx.lineTo(X(b1.x),Y(b1.y));ctx.stroke();
+  // 後門（車尾）
+  poly([{x:REAR-3,y:g.pt-12},{x:REAR,y:g.pt-12},{x:REAR,y:g.pb+22},{x:REAR-3,y:g.pb+22}],'#f1d9a7',null);
+  // 電池
+  poly([{x:g.bx-29,y:g.pt-49},{x:g.bx+29,y:g.pt-49},{x:g.bx+29,y:g.pt-21},{x:g.bx-29,y:g.pt-21}],'#1e3a8a','#3b5bd1',1);
+  // 後腳支架（車頭下方）
+  if(g.d.rear==='flat')poly([{x:SUP_X-5,y:g.pb+6},{x:SUP_X+5,y:g.pb+6},{x:SUP_X+5,y:-g.R},{x:SUP_X-5,y:-g.R}],'#f1d9a7','#d4a46a',1);
+  else if(g.d.rear==='round'){poly([{x:SUP_X-5,y:g.pb+6},{x:SUP_X+5,y:g.pb+6},{x:SUP_X+5,y:g.rearC.y},{x:SUP_X-5,y:g.rearC.y}],'#f1d9a7',null);circ(g.rearC,g.rr,'#a67c4a','#d4a46a',1);}
+  else{poly([{x:SUP_X-3,y:g.pb+6},{x:SUP_X+3,y:g.pb+6},{x:SUP_X+3,y:g.rearC.y},{x:SUP_X-3,y:g.rearC.y}],'#f1d9a7',null);circ(g.rearC,g.rr,'#a67c4a',acc,1.5);}
+  // 滾刷（車頭下方，把球往車內掃：貼地那段往車尾方向撥）
+  const rows=g.soft?2:4;
+  for(let i=0;i<rows;i++){const ps=paddleSegs(g,r.rang+i*2*Math.PI/rows);
+    const q0=tw(ps.C),q1=tw(ps.p1);
+    ctx.strokeStyle=g.soft?'rgba(103,232,249,.85)':'#f1d9a7';ctx.lineWidth=Math.max(2,2.5*sc);
+    ctx.beginPath();ctx.moveTo(X(q0.x),Y(q0.y));ctx.lineTo(X(q1.x),Y(q1.y));
+    if(ps.l2>0){const q2=tw({x:ps.p1.x+ps.l2,y:ps.p1.y});ctx.lineTo(X(q2.x),Y(q2.y));}
+    ctx.stroke();}
+  circ(g.rollerC,3.5,'#e2e8f0',null);
+  // 驅動輪
+  circ({x:0,y:0},g.R,'rgba(166,124,74,.85)',g.d.tire==='silicone'?'#0f172a':'#d4a46a',g.d.tire==='silicone'?Math.max(3,4.8*sc):1.5);
+  /* [FIX 3] 倒車時輪子反轉 */ const wa=ev.xa/g.R*dir; const s1=tw({x:Math.cos(-wa)*g.R*.8,y:Math.sin(-wa)*g.R*.8}),s2=tw({x:-Math.cos(-wa)*g.R*.8,y:-Math.sin(-wa)*g.R*.8});
+  ctx.strokeStyle=acc;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(s1.x),Y(s1.y));ctx.lineTo(X(s2.x),Y(s2.y));ctx.stroke();
+  circ({x:0,y:0},2,acc,null);
+  // 重心
+  const cgp=tw(g.cg);ctx.strokeStyle='#e2e8f0';ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(X(cgp.x),Y(cgp.y),5,0,Math.PI*2);ctx.moveTo(X(cgp.x)-7,Y(cgp.y));ctx.lineTo(X(cgp.x)+7,Y(cgp.y));ctx.moveTo(X(cgp.x),Y(cgp.y)-7);ctx.lineTo(X(cgp.x),Y(cgp.y)+7);ctx.stroke();
+  // 卡住標記
+  if(r.stuck&&ev.hit){const pulse=6+3*Math.sin(performance.now()/160);
+    ctx.strokeStyle='#f43f5e';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(X(ev.hit.x),Y(ev.hit.y),pulse+(zoomMode==='seam'?6:0),0,Math.PI*2);ctx.stroke();}
+  // 標尺
+  ctx.fillStyle='rgba(219,228,243,.7)';ctx.font='11px "Share Tech Mono",monospace';
+  ctx.fillText(zoomMode==='full'?'格線 50 mm':'格線 10 mm',8,14);
+}
+
+/* ===== 原地轉向（俯視） ===== */
+const HALF_TRACK=INNER_W/2+11;
+function turnCalc(g){
+  const W=g.mass*9.81/1000, Nd=W*Math.max(0,Math.min(1,(SUP_X-g.cg.x)/SUP_X)), Ns=W-Nd;
+  const Treq=g.muSide*Ns*SUP_X/1000;
+  const Fw=Math.min(g.mu*Nd/2, torque*0.0981/(g.R/1000));
+  const Tav=2*Fw*HALF_TRACK/1000;
+  return {W,Nd,Ns,Treq,Tav,load:Treq/Math.max(1e-9,Tav),Fside:g.muSide*Ns,limit:(g.mu*Nd/2<torque*0.0981/(g.R/1000))?'驅動輪打滑':'馬達扭力'};
+}
+const turnAng={cur:0,nxt:0};
+function drawTurn(k,dt){
+  const c=$(k==='cur'?'tvCur':'tvNxt'),g=G[k],tc=turnCalc(g),acc=k==='cur'?'#f5a524':'#22d3ee';
+  const dpr=Math.min(2,window.devicePixelRatio||1),W=c.clientWidth,H=c.clientHeight;if(!W)return tc;
+  if(c.width!==Math.round(W*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);}
+  const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const ok=tc.load<1; turnAng[k]+=ok?dt*0.9*(1-0.6*tc.load):0;
+  const th=turnAng[k]+(ok?0:Math.sin(performance.now()/60)*0.01);
+  const sc=Math.min(W,H)/280, cx=W/2, cy=H/2;
+  const P=(x,z)=>{const xr=x*Math.cos(th)-z*Math.sin(th),zr=x*Math.sin(th)+z*Math.cos(th);return [cx+xr*sc,cy-zr*sc];};
+  // 支撐軌跡
+  ctx.strokeStyle='rgba(135,150,180,.35)';ctx.setLineDash([4,5]);ctx.beginPath();ctx.arc(cx,cy,SUP_X*sc,0,7);ctx.stroke();ctx.setLineDash([]);
+  const poly=(pts,fill,stroke)=>{ctx.beginPath();pts.forEach((q,i)=>{const r=P(q[0],q[1]);i?ctx.lineTo(r[0],r[1]):ctx.moveTo(r[0],r[1]);});ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1.6;ctx.stroke();}};
+  const hw=INNER_W/2+3;
+  poly([[REAR,-hw],[FRONT,-hw],[FRONT,hw],[REAR,hw]],'rgba(201,162,107,.22)',acc);
+  for(const s of [1,-1]){poly([[-g.R,s*(hw+2)],[g.R,s*(hw+2)],[g.R,s*(hw+10)],[-g.R,s*(hw+10)]],g.d.tire==='silicone'?'#1f2937':'#a67c4a','#d4a46a');}
+  // 滾刷
+  poly([[ROLLER_X-4,-hw],[ROLLER_X+4,-hw],[ROLLER_X+4,hw],[ROLLER_X-4,hw]],'rgba(103,232,249,.5)',null);
+  // 電池
+  poly([[g.bx-29,-31],[g.bx+29,-31],[g.bx+29,31],[g.bx-29,31]],'#1e3a8a','#3b5bd1');
+  // 車頭支撐
+  if(g.d.rear==='wheel'){for(const z of [0]){poly([[SUP_X-g.rr,z-5],[SUP_X+g.rr,z-5],[SUP_X+g.rr,z+5],[SUP_X-g.rr,z+5]],g.d.supTire==='silicone'?'#1f2937':'#a67c4a',acc);}}
+  else poly([[SUP_X-5,-hw],[SUP_X+5,-hw],[SUP_X+5,hw],[SUP_X-5,hw]],'#f1d9a7',null);
+  // 樞軸
+  ctx.fillStyle='#e2e8f0';ctx.beginPath();ctx.arc(cx,cy,3,0,7);ctx.fill();
+  // 側滑阻力箭頭（方向與轉動相反，垂直於半徑）
+  const sp=P(SUP_X,0),len=Math.min(120,tc.Fside/tc.W*220)*sc*1.6;
+  const dx=Math.sin(th),dy=Math.cos(th); // 畫面上逆時針轉動的反方向
+  const ex=sp[0]+dx*len,ey=sp[1]+dy*len;
+  ctx.strokeStyle='#f43f5e';ctx.fillStyle='#f43f5e';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(sp[0],sp[1]);ctx.lineTo(ex,ey);ctx.stroke();
+  const ang=Math.atan2(ey-sp[1],ex-sp[0]);ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-9*Math.cos(ang-0.5),ey-9*Math.sin(ang-0.5));ctx.lineTo(ex-9*Math.cos(ang+0.5),ey-9*Math.sin(ang+0.5));ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(219,228,243,.7)';ctx.font='11px "Share Tech Mono",monospace';ctx.fillText('俯視・車頭朝右',8,14);
+  return tc;
+}
+function setTurnCard(k,tc){
+  const K=k==='cur'?'Cur':'Nxt',pill=$('tp'+K),pct=tc.load*100;
+  pill.textContent=pct>=100?'轉不動':(pct>75?'很吃力':'轉得動');pill.className='pill '+(pct>=100?'bad':(pct>75?'run':'ok'));
+  $('tm'+K).innerHTML=[
+    ['車頭支撐負重',(tc.Ns/tc.W*100).toFixed(0)+'%'],
+    ['側滑阻力',tc.Fside.toFixed(2)+' N'],
+    ['轉向需要力矩',(tc.Treq*1000).toFixed(0)+' N·mm'],
+    ['驅動輪可出力矩',(tc.Tav*1000).toFixed(0)+' N·mm'],
+    ['轉向負載',pct.toFixed(0)+'%'],
+    ['先到極限的是',tc.limit]
+  ].map(([a,b])=>`<div class="m"><span>${a}</span><b>${b}</b></div>`).join('');
+}
+
+/* ===== 卡片數字 ===== */
+function setCard(k){
+  const r=RB[k],ev=r.ev,K=k==='cur'?'Cur':'Nxt'; if(!ev)return;
+  const pill=$('pill'+K),rs=$('rs'+K);
+  if(r.stuck){pill.textContent='卡住';pill.className='pill bad';rs.className='reason bad';rs.textContent='✕ '+ev.reason;}
+  else if(r.done){pill.textContent='通過';pill.className='pill ok';rs.className='reason ok';rs.textContent='✓ 順利通過接縫';}
+  else if(running&&simStarted){pill.textContent='行駛中';pill.className='pill run';rs.className='reason';rs.textContent='';}
+  else{pill.textContent=simStarted?'暫停':'待命';pill.className='pill';rs.className='reason';rs.textContent=simStarted?'':'按「開始」讓兩台車開過接縫';}
+  if(ev.warn&&!r.stuck){const w=document.createElement('span');w.className='w';w.textContent='△ '+ev.warn;rs.appendChild(w);}
+  const deg=a=>(a*180/Math.PI).toFixed(1)+'°';
+  $('mt'+K).innerHTML=[
+    ['最低點離地',isFinite(ev.minClr)?ev.minClr.toFixed(1)+' mm':'–'],
+    ['車身俯仰',deg(-ev.th*dir)],
+    ['驅動輪負重',(ev.Nd/ev.W*100).toFixed(0)+'%'],
+    [G[k].rearName+'負重',(ev.Nr/ev.W*100).toFixed(0)+'%'],
+    ['驅動輪接觸角',deg(ev.phiD)],
+    [G[k].rearName+'接觸角',deg(ev.phiR)]
+  ].map(([a,b])=>`<div class="m"><span>${a}</span><b>${b}</b></div>`).join('');
+  const fq=isFinite(ev.Freq)?Math.max(0,ev.Freq):Infinity, fa=ev.Favail;
+  $('fq'+K).textContent=isFinite(fq)?fq.toFixed(2)+' N':'∞（推不動）';
+  $('fa'+K).textContent=fa.toFixed(2)+' N';
+  const scale=Math.max(fa*1.6,0.01), pct=Math.min(100,(isFinite(fq)?fq:1e9)/scale*100);
+  const ff=$('ff'+K);ff.style.width=pct+'%';ff.style.background=fq>fa?'var(--bad)':(fq>fa*0.75?'var(--warn)':'var(--ok)');
+  $('fc'+K).style.left=(fa/scale*100)+'%';
+}
+
+/* ===== 參數面板 ===== */
+function bindRange(id,out,get,set,fmt){const el=$(id);el.value=get();$(out).textContent=fmt(get());
+  el.addEventListener('input',()=>{set(parseFloat(el.value));$(out).textContent=fmt(get());});}
+bindRange('tH','oH',()=>TER.h,v=>{TER.h=v;terrainChanged();},v=>(v>0?'+':'')+v.toFixed(1)+' mm');
+bindRange('tW','oW',()=>TER.w,v=>{TER.w=v;terrainChanged();},v=>v.toFixed(1)+' mm');
+bindRange('tQ','oQ',()=>torque,v=>{torque=v;paramsChanged();},v=>v.toFixed(1)+' kg·cm');
+bindRange('tS','oS',()=>speedMul,v=>{speedMul=v;},v=>v.toFixed(2)+'×');
+function syncTerrainUI(){$('tH').value=TER.h;$('tW').value=TER.w;$('oH').textContent=(TER.h>0?'+':'')+TER.h.toFixed(1)+' mm';$('oW').textContent=TER.w.toFixed(1)+' mm';}
+document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const [h,w]=b.dataset.pre.split(',').map(Number);TER.h=h;TER.w=w;syncTerrainUI();terrainChanged();});
+document.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>{dir=+b.dataset.dir;document.querySelectorAll('[data-dir]').forEach(x=>x.classList.toggle('on',x===b));
+  resetRobots();queueScan();});
+document.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>{zoomMode=b.dataset.zoom;document.querySelectorAll('[data-zoom]').forEach(x=>x.classList.toggle('on',x===b));});
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>{x.classList.toggle('on',x===b);x.classList.toggle('c',x===b&&tab==='cur');});buildForm();});
+$('bDef').onclick=()=>{D[tab]=JSON.parse(JSON.stringify(DEFAULTS[tab]));buildForm();designChanged(tab);};
+
+function buildForm(){
+  const f=$('form'),d=D[tab];f.innerHTML='';
+  for(const F of FIELDS){
+    const row=document.createElement('div');row.className='row';const id='f_'+F.k;
+    if(F.t==='r'){row.innerHTML=`<label for="${id}">${F.l}</label><output id="o_${F.k}">${d[F.k]} ${F.u}</output><input type="range" id="${id}" min="${F.min}" max="${F.max}" step="${F.step}" value="${d[F.k]}">`;
+      row.querySelector('input').addEventListener('input',e=>{d[F.k]=parseFloat(e.target.value);row.querySelector('output').textContent=d[F.k]+' '+F.u;designChanged(tab);});}
+    else{row.innerHTML=`<label for="${id}">${F.l}</label><span></span><select id="${id}">${F.o.map(([v,t])=>`<option value="${v}"${d[F.k]===v?' selected':''}>${t}</option>`).join('')}</select>`;
+      row.querySelector('select').addEventListener('change',e=>{d[F.k]=e.target.value;designChanged(tab);refreshDeps();});}
+    row.dataset.k=F.k;f.appendChild(row);
+  }
+  refreshDeps();
+}
+function refreshDeps(){for(const F of FIELDS)if(F.dep){const row=$('form').querySelector(`[data-k="${F.k}"]`);if(row)row.classList.toggle('dim',!F.dep(D[tab]));}}
+
+function designChanged(k){G[k]=geom(D[k]);rebuildRobot(k);reEval(k);if(RB[k].x>=endX())RB[k].done=true;queueScan();}
+function paramsChanged(){reEval('cur');reEval('nxt');queueScan();}
+function terrainChanged(){T=makeTerrain(TER.w,TER.h);rebuildTerrain();
+  for(const k of ['cur','nxt']){const r=RB[k];r.done=r.x>=endX();reEval(k);} queueScan();}
+
+/* ===== 輸入 ===== */
+const hold={f:false,b:false};
+function holdBtn(id,key){const el=$(id);
+  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);hold[key]=true;simStarted=true;});
+  const up=()=>{hold[key]=false;};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);}
+holdBtn('bFwd','f');holdBtn('bBack','b');
+function togglePlay(){
+  if((RB.cur.stuck||RB.cur.done)&&(RB.nxt.stuck||RB.nxt.done)){resetRobots();}
+  simStarted=true;running=!running;updPlay();}
+function updPlay(){$('bPlay').textContent=running?'⏸ 暫停':'▶ 開始';}
+$('bPlay').onclick=togglePlay;
+$('bReset').onclick=()=>{resetRobots();running=false;updPlay();};
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.code==='Space'){e.preventDefault();togglePlay();}
+  else if(e.key==='r'||e.key==='R'){resetRobots();running=false;updPlay();}
+  else if(e.key==='ArrowRight'){hold.f=true;simStarted=true;e.preventDefault();}
+  else if(e.key==='ArrowLeft'){hold.b=true;simStarted=true;e.preventDefault();}
+  else if(e.key==='1'||e.key==='2'||e.key==='3'){const v=['oblique','side','top'][+e.key-1];Object.assign(camS,VIEWS[v]);setViewBtn(v);}
+});
+window.addEventListener('keyup',e=>{if(e.key==='ArrowRight')hold.f=false;if(e.key==='ArrowLeft')hold.b=false;});
+let padBtn0=false;
+function pollPad(){
+  const pads=navigator.getGamepads?navigator.getGamepads():[];let ax=0,b0=false;
+  for(const p of pads){if(!p)continue;let v=p.axes[0]||0;if(Math.abs(v)<0.12)v=0;
+    if(p.buttons[15]&&p.buttons[15].pressed)v=1;if(p.buttons[14]&&p.buttons[14].pressed)v=-1;ax=v;b0=!!(p.buttons[0]&&p.buttons[0].pressed);break;}
+  if(b0&&!padBtn0)togglePlay();padBtn0=b0;return ax;
+}
+
+/* ===== 主迴圈 ===== */
+const clock=new THREE.Clock();
+const tagC=$('tagCur'),tagN=$('tagNxt');const vtmp=new THREE.Vector3();
+function placeTag(el,obj){vtmp.set(0,170,0);obj.localToWorld(vtmp);vtmp.project(camera);
+  const vis=vtmp.z<1;el.style.display=vis?'block':'none';el.style.left=((vtmp.x+1)/2*view.clientWidth)+'px';el.style.top=((1-vtmp.y)/2*view.clientHeight)+'px';}
+let uiTick=0;
+function animate(){
+  requestAnimationFrame(animate);
+  let dt=clock.getDelta(); if(dt>0.1)dt=0.1;   // 每幀只取一次 dt
+  const pad=pollPad();
+  const base=120*speedMul;
+  let ds=0;
+  if(simStarted&&running)ds=base*dt;
+  if(hold.f||pad>0)ds=base*dt*(pad>0?pad:1);
+  if(hold.b||pad<0)ds=-base*dt*(pad<0?-pad:1);
+  if(ds!==0){advance('cur',ds);advance('nxt',ds);}
+  if(running&&(RB.cur.stuck||RB.cur.done)&&(RB.nxt.stuck||RB.nxt.done)){running=false;updPlay();}
+  runScans(8);
+  for(const k of ['cur','nxt']){
+    const r=RB[k],ev=r.ev,o=R3[k],g=G[k]; if(!ev||!o)continue;
+    o.grp.position.set(ev.xa,ev.ya,LANE[k]);o.grp.rotation.set(0,dir>0?0:Math.PI,ev.th);
+    for(const w of o.wheels)w.rotation.z=-ev.xa/g.R*dir;
+    if(o.rearWheel)o.rearWheel.rotation.z=-ev.xa/g.rr*dir;
+    if(simStarted&&!r.stuck&&!r.done)r.rang-=dt*(running||ds?2.2:0.3); // 貼地那段往車尾撥
+    updateRoller(o,g,r.rang);
+    const mk=markers[k];mk.visible=r.stuck&&!!ev.hit;if(mk.visible){mk.position.set(ev.hit.x,ev.hit.y,LANE[k]);mk.scale.setScalar(1+0.25*Math.sin(performance.now()/160));}
+  }
+  placeCam();
+  renderer.render(scene,camera);
+  placeTag(tagC,R3.cur.grp);placeTag(tagN,R3.nxt.grp);
+  drawProfile($('pCur'),'cur');drawProfile($('pNxt'),'nxt');
+  const tcC=drawTurn('cur',dt),tcN=drawTurn('nxt',dt);
+  if(++uiTick%3===0){setCard('cur');setCard('nxt');if(tcC)setTurnCard('cur',tcC);if(tcN)setTurnCard('nxt',tcN);}
+}
+
+/* ===== 啟動 ===== */
+rebuildTerrain();rebuildRobot('cur');rebuildRobot('nxt');resetRobots();buildForm();resize();queueScan();
+setCard('cur');setCard('nxt');
+animate();
+})();
+</script>
+</body></html>

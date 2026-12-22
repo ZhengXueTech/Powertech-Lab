@@ -1,0 +1,532 @@
+<!doctype html><html lang="zh-Hant"><head>
+<script>/* 研發站橋接：讓「頁內分頁切換、下載、列印」在整合網站裡也能用。
+   線上版（ONLINE=true）的瀏覽框不准直接下載和列印，所以改請外層網站代為存檔；列印改成 A4 1:1 PDF。 */
+(()=>{
+const ONLINE=false;
+const $=i=>document.getElementById(i);
+let ev='';
+addEventListener('message',e=>{
+  if(e.source!==parent||!e.data)return;
+  if(e.data.ptEv&&window.__qd){if(window.__qd.EV!==e.data.ptEv)window.__qd.setEvent(e.data.ptEv);ev=e.data.ptEv;}
+  if(e.data.ptTab){   /* 直接開某個分頁：先關掉開場和說明，手機把面板打開 */
+    if($('intro')&&!$('intro').classList.contains('hidden')&&$('btnStart'))$('btnStart').click();
+    if($('help'))$('help').classList.add('hidden');
+    if($('panel')&&$('panel').classList.contains('closed')&&$('btnPanel'))$('btnPanel').click();
+    const b=document.querySelector('.tabbtn[data-tab="'+e.data.ptTab+'"]');if(b)b.click();
+  }
+});
+/* 在模擬器裡切換清道達人／三分高手時，上方選單跟著換 */
+setInterval(()=>{if(ev&&window.__qd&&window.__qd.EV!==ev){ev=window.__qd.EV;parent.postMessage({ptEvIs:ev},'*');}},400);
+const bytes=url=>{const i=url.indexOf(','),b=url.slice(i+1);
+  if(!/;base64/.test(url.slice(0,i)))return new TextEncoder().encode(decodeURIComponent(b));
+  const s=atob(b),u=new Uint8Array(s.length);for(let k=0;k<s.length;k++)u[k]=s.charCodeAt(k);return u;};
+const click=HTMLAnchorElement.prototype.click;
+/* data: 網址在有些瀏覽器會丟掉中文檔名，一律改用 Blob */
+HTMLAnchorElement.prototype.click=function(){
+  if(!(this.download&&this.href.startsWith('data:')))return click.call(this);
+  if(ONLINE)return send(this.download,bytes(this.href));
+  const type=this.href.slice(5).split(/[;,]/)[0],u=URL.createObjectURL(new Blob([bytes(this.href)],{type}));
+  this.href=u;click.call(this);setTimeout(()=>URL.revokeObjectURL(u),30000);
+};
+if(!ONLINE)return;
+function send(filename,data){parent.postMessage({ptSave:{filename,data}},'*');}
+/* 一頁 A4 PDF：300 dpi 圖，頁面固定 210×297 mm，印 100% 就是 1:1 */
+function pdf(jpg,w,h){
+  const enc=new TextEncoder(),parts=[],off=[];let n=0;
+  const add=x=>{const u=typeof x==='string'?enc.encode(x):x;parts.push(u);n+=u.length;};
+  const obj=(i,x)=>{off[i]=n;add(i+' 0 obj\n');add(x);};
+  const W=(210/25.4*72).toFixed(3),H=(297/25.4*72).toFixed(3),c='q '+W+' 0 0 '+H+' 0 0 cm /I Do Q';
+  add('%PDF-1.4\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n');
+  obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n');
+  obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+H+']/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>\nendobj\n');
+  obj(4,'<</Type/XObject/Subtype/Image/Width '+w+'/Height '+h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jpg.length+'>>\nstream\n');
+  add(jpg);add('\nendstream\nendobj\n');
+  obj(5,'<</Length '+c.length+'>>\nstream\n'+c+'\nendstream\nendobj\n');
+  const x=n;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(i=>String(off[i]).padStart(10,'0')+' 00000 n \n').join(''));
+  add('trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+x+'\n%%EOF');
+  const out=new Uint8Array(n);let p=0;for(const u of parts){out.set(u,p);p+=u.length;}return out;
+}
+window.open=()=>{let html='';return {document:{write(t){html+=t;},close(){
+  const svg=(html.match(/<svg[\s\S]*?<\/svg>/)||[])[0],name=(html.match(/<title>([^<]*)/)||[])[1]||'製作圖';if(!svg)return;
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=2480;c.height=3508;const g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    send(name+'.pdf',pdf(bytes(c.toDataURL('image/jpeg',.93)),c.width,c.height));};
+  im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}}};};
+addEventListener('DOMContentLoaded',()=>{const b=$('btnFabPrint');if(b)b.textContent='⬇ 下載 PDF（列印用）';});
+})();
+</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body><title>清道達人收球機構</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Share+Tech+Mono&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* 版面：上方 3D 場景（兩條車道並排）；下方兩張概念卡（罩子滾刷／導板螺旋），各含側視尺寸圖、檢查清單與參數 */
+:root{
+  --bg:#070b14; --panel:#0d1424; --panel2:#111a2e; --line:#1e2a45; --fg:#dbe4f3; --mut:#8796b4;
+  --a:#f5a524; --b:#22d3ee; --bad:#f43f5e; --ok:#34d399; --warn:#fbbf24;
+  --f-disp:"Orbitron","Noto Sans TC",sans-serif;
+  --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-mono:"Share Tech Mono","Noto Sans TC",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:var(--f-body);font-size:14px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 28px}
+.hud{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:12px}
+.hud h1{font-family:var(--f-disp);font-size:clamp(17px,2.4vw,22px);letter-spacing:.06em;margin:0}
+.hud h1 b{color:var(--b)}
+.hud .ver{font-family:var(--f-mono);color:var(--mut);font-size:13px;letter-spacing:.08em}
+.hud p{margin:0;color:var(--mut);flex-basis:100%;max-width:78ch}
+.view{position:relative;height:clamp(300px,48vh,540px);border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 30%,#14213d 0%,#070b14 75%)}
+.view canvas{display:block;width:100%;height:100%;touch-action:none}
+.tag3d{position:absolute;transform:translate(-50%,-100%);font-family:var(--f-mono);font-size:12px;padding:2px 8px;border-radius:4px;
+  pointer-events:none;white-space:nowrap;background:rgba(7,11,20,.82);border:1px solid currentColor}
+.bar{position:absolute;left:10px;right:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+.bar .grp{display:flex;gap:6px;pointer-events:auto;flex-wrap:wrap;align-items:center}
+.btn{font-family:var(--f-body);font-size:13px;color:var(--fg);background:rgba(13,20,36,.9);border:1px solid var(--line);border-radius:6px;padding:6px 11px;cursor:pointer;user-select:none}
+.btn:hover{border-color:#36507f}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.btn.pri{background:#0e7490;border-color:#22d3ee;color:#ecfeff;font-weight:700}
+.btn.on{border-color:var(--b);color:var(--b)}
+.spd{display:flex;align-items:center;gap:6px;background:rgba(13,20,36,.9);border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px}
+.spd input{width:110px;accent-color:var(--b)}
+.hint{position:absolute;top:10px;left:12px;font-family:var(--f-mono);font-size:12px;color:var(--mut);pointer-events:none}
+.score{position:absolute;top:10px;right:12px;display:flex;flex-direction:column;gap:4px;align-items:flex-end;font-family:var(--f-mono);font-size:13px;pointer-events:none}
+.score span{background:rgba(7,11,20,.82);padding:2px 8px;border-radius:4px;border:1px solid currentColor}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+@media (max-width:900px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:12px}
+.card.A{border-top:3px solid var(--a)} .card.B{border-top:3px solid var(--b)}
+.card h2{margin:0;font-size:16px}
+.A h2{color:var(--a)} .B h2{color:var(--b)}
+.card .sub{margin:2px 0 0;color:var(--mut);font-size:13px}
+.dim{width:100%;aspect-ratio:2/1;display:block;border-radius:6px;background:#0a1120;border:1px solid var(--line)}
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.checks li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;font-size:13px}
+.checks .i{font-weight:700;text-align:center}
+.checks .ok .i{color:var(--ok)} .checks .bad .i{color:var(--bad)} .checks .warn .i{color:var(--warn)} .checks .info .i{color:var(--mut)}
+.checks b{font-family:var(--f-mono);font-weight:400}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+@media (max-width:480px){.form{grid-template-columns:minmax(0,1fr)}}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:center}
+.row label{font-size:13px}
+.row output{font-family:var(--f-mono);font-size:13px;font-variant-numeric:tabular-nums}
+.A .row output{color:var(--a)} .B .row output{color:var(--b)}
+.row input[type=range]{grid-column:1/-1;width:100%}
+.A input[type=range]{accent-color:var(--a)} .B input[type=range]{accent-color:var(--b)}
+.row.chk{grid-template-columns:auto minmax(0,1fr);gap:8px;padding-top:6px}
+.note{font-size:12.5px;color:var(--mut);margin:0}
+details{font-size:12.5px;color:var(--mut);margin-top:14px} details summary{cursor:pointer;color:var(--fg)}
+details ul{padding-left:18px;margin:6px 0 0}
+</style>
+
+<header class="hud">
+  <h1>清道達人 <b>收球機構</b></h1><span class="ver">INTAKE CONCEPT v1.0</span>
+  <p>兩種收球想法並排比較：A「罩子＋滾刷」把球撥進車身；B「導板＋螺旋」把球集中到中間，再用螺旋送上去。球全部是 40 mm 乒乓球。調整下方尺寸，3D 和檢查清單會即時更新。</p>
+</header>
+
+<div class="view" id="view">
+  <canvas id="c3d"></canvas>
+  <div class="tag3d" id="tagA" style="color:var(--a)">A 罩子＋滾刷</div>
+  <div class="tag3d" id="tagB" style="color:var(--b)">B 導板＋螺旋</div>
+  <div class="hint">拖曳旋轉・滾輪/雙指縮放</div>
+  <div class="score"><span id="scA" style="color:var(--a)">A 收到 0 / 8</span><span id="scB" style="color:var(--b)">B 收到 0 / 8</span></div>
+  <div class="bar">
+    <div class="grp">
+      <button class="btn pri" id="bPlay">▶ 開始</button>
+      <button class="btn" id="bReset">↺ 重來</button>
+      <label class="spd" for="vCar">車速 <input type="range" id="vCar" min="50" max="400" step="10" value="150"><output id="oCar">150 mm/s</output></label>
+    </div>
+    <div class="grp">
+      <button class="btn on" data-view="oblique">斜角</button>
+      <button class="btn" data-view="side">側視</button>
+      <button class="btn" data-view="top">俯視</button>
+    </div>
+  </div>
+</div>
+
+<section class="cards">
+  <article class="card A">
+    <div><h2>A　罩子＋滾刷</h2><p class="sub">軟片在車頭把球往車內撥，罩子擋住被打飛的球。</p></div>
+    <canvas class="dim" id="dimA"></canvas>
+    <ul class="checks" id="ckA"></ul>
+    <div class="form" id="fmA"></div>
+  </article>
+  <article class="card B">
+    <div><h2>B　導板＋螺旋</h2><p class="sub">兩片導板把球集中到中間，螺旋一顆一顆把球送上車身。</p></div>
+    <canvas class="dim" id="dimB"></canvas>
+    <ul class="checks" id="ckB"></ul>
+    <div class="form" id="fmB"></div>
+  </article>
+</section>
+
+<details>
+  <summary>模型假設</summary>
+  <ul>
+    <li>車身沿用製作書：側板 175×150 mm、內寬 150 mm、驅動輪 Ø100 在車尾。尺寸限制 30×30 cm（以今年規則為準）。</li>
+    <li>3D 裡的球路是示意動畫，不是物理模擬；球的位置也只是示範，用來比較「直線開過去一次」能涵蓋多寬，不是正式場地的擺球位置。</li>
+    <li>螺旋：每轉一圈，球上升一個螺距；每圈最多送一顆球。管內要有一條直立擋條（或管壁夠緊），球才不會跟著葉片一起轉。</li>
+    <li>齒輪盒轉速是假設值，新、舊齒輪盒不同，請實測後再調整。</li>
+    <li>內藏馬達滾筒：齒輪盒約 40×25 mm，要放得進滾筒，滾筒半徑至少 24 mm。</li>
+  </ul>
+</details>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+/* ===== 車身固定尺寸（mm，車身座標：原點＝驅動軸正下方地面，x 向車頭，y 向上，z 向左） ===== */
+const REAR=-60, FRONT=115, INNER_W=150, WHEEL_R=50, PB=15, PT=165, BALL_R=20, LIMIT=300, BODY_W=186;
+const LANE={A:220,B:-220};
+const BALLS=[[350,-20],[480,90],[600,-110],[720,30],[860,-60],[980,120],[1100,-130],[1230,10]];
+const SLOTS=[];for(const x of [-30,12,54])for(const z of [-46,0,46])SLOTS.push({x,y:PB+3+BALL_R,z});
+
+const P={
+  A:{H:70,rd:8,gap:5,width:150,internal:false},
+  B:{W:280,Lw:85,ID:54,shaft:8,pitch:50,rpm:60,tilt:90,outH:90}
+};
+const FA=[
+  {k:'H',l:'滾刷軸離地',min:45,max:110,step:1,u:'mm'},
+  {k:'rd',l:'滾筒半徑',min:4,max:35,step:1,u:'mm'},
+  {k:'gap',l:'軟片尖端到罩子',min:2,max:20,step:1,u:'mm'},
+  {k:'width',l:'滾刷寬度',min:100,max:280,step:5,u:'mm'},
+  {k:'internal',l:'馬達藏在滾筒裡',chk:true}
+];
+const FB=[
+  {k:'W',l:'導板張開寬度',min:150,max:300,step:5,u:'mm'},
+  {k:'Lw',l:'導板長度（前後）',min:30,max:160,step:5,u:'mm'},
+  {k:'ID',l:'螺旋管內徑',min:40,max:70,step:1,u:'mm'},
+  {k:'shaft',l:'中心軸直徑',min:0,max:16,step:1,u:'mm'},
+  {k:'pitch',l:'螺距',min:30,max:90,step:1,u:'mm'},
+  {k:'rpm',l:'齒輪盒轉速（假設）',min:20,max:200,step:5,u:'rpm'},
+  {k:'tilt',l:'螺旋傾角（90＝直立）',min:35,max:90,step:1,u:'°'},
+  {k:'outH',l:'出球高度',min:60,max:220,step:5,u:'mm'}
+];
+
+/* ===== 推導尺寸 ===== */
+function derA(){
+  const a=P.A, Lp=a.H-a.rd+2, Rh=a.rd+Lp+a.gap, axX=FRONT+12, lipH=48;
+  const thLip=Math.acos(Math.max(-1,Math.min(1,(a.H-lipH)/Rh)));
+  const len=axX+Rh-REAR+3;
+  const wid=Math.max(BODY_W,a.width+(a.internal?0:40));
+  const under=a.H-a.rd;
+  return {Lp,Rh,axX,lipH,thLip,len,wid,under};
+}
+function derB(){
+  const b=P.B, tubeR=b.ID/2+2, xt=FRONT+tubeR+4, al=b.tilt*Math.PI/180;
+  const tubeLen=b.outH/Math.sin(al), dir={x:-Math.cos(al),y:Math.sin(al)};
+  const top={x:xt+dir.x*tubeLen,y:dir.y*tubeLen};
+  const tipX=xt+b.Lw, zin=tubeR+2, zout=b.W/2;
+  const wingAng=Math.atan2(Math.max(0,zout-zin),b.Lw)*180/Math.PI;
+  const front=Math.max(tipX,xt+tubeR);
+  const len=front-Math.min(REAR,top.x-tubeR)+3;
+  const wid=Math.max(BODY_W,b.W);
+  const v=b.pitch*b.rpm/60, tPer=tubeLen/v, thr=b.rpm/60;
+  const space=b.ID-b.shaft;
+  return {tubeR,xt,al,tubeLen,dir,top,tipX,zin,zout,wingAng,len,wid,v,tPer,thr,space};
+}
+
+/* ===== 檢查清單 ===== */
+const li=(cls,i,t)=>`<li class="${cls}"><span class="i">${i}</span><span>${t}</span></li>`;
+function checksA(){
+  const a=P.A,d=derA(),o=[];
+  o.push(d.under>=43?li('ok','✓',`滾筒下方淨空 <b>${d.under} mm</b>，球（40 mm）過得去`):li('bad','✕',`滾筒下方淨空只有 <b>${d.under} mm</b>，球會卡在滾筒下面（至少 43 mm）`));
+  if(a.internal) o.push(a.rd>=24?li('ok','✓',`滾筒半徑 <b>${a.rd} mm</b>，放得進齒輪盒`):li('bad','✕',`馬達要藏進滾筒，半徑至少 24 mm（現在 <b>${a.rd} mm</b>）`));
+  o.push(li('info','i',`軟片長度約 <b>${d.Lp} mm</b>；罩子半徑 <b>${d.Rh} mm</b>；罩子前緣離地 <b>${d.lipH} mm</b>，比球高，也碰不到地板接縫`));
+  o.push(d.len<=LIMIT?li('ok','✓',`全長 <b>${d.len.toFixed(0)} mm</b>（限 300）`):li('bad','✕',`全長 <b>${d.len.toFixed(0)} mm</b>，超過 300`));
+  o.push(d.wid<=LIMIT?li('ok','✓',`全寬 <b>${d.wid.toFixed(0)} mm</b>${a.internal?'':'（含側邊齒輪盒 40 mm）'}`):li('bad','✕',`全寬 <b>${d.wid.toFixed(0)} mm</b>，超過 300${a.internal?'':'；把馬達藏進滾筒可省 40 mm'}`));
+  o.push(li('info','i',`一次掃過的寬度 <b>${a.width} mm</b>`));
+  $('ckA').innerHTML=o.join('');
+}
+function checksB(){
+  const b=P.B,d=derB(),o=[];
+  o.push(b.pitch>=45?li('ok','✓',`螺距 <b>${b.pitch} mm</b>，兩片葉片之間放得下一顆球`):li('bad','✕',`螺距 <b>${b.pitch} mm</b> 太小，球塞不進葉片之間（至少 45 mm）`));
+  o.push(d.space<44?li('bad','✕',`管壁到中心軸只剩 <b>${d.space} mm</b>，球放不進去（至少 44 mm）`):
+    (d.space>58?li('warn','△',`管壁到中心軸有 <b>${d.space} mm</b>，空隙偏大，球可能從葉片邊緣滑下去`):li('ok','✓',`管壁到中心軸 <b>${d.space} mm</b>，剛好容納一顆球`)));
+  o.push(d.wingAng<=60?li('ok','✓',`導板角度 <b>${d.wingAng.toFixed(0)}°</b>，球會順著滑向中間`):li('warn','△',`導板角度 <b>${d.wingAng.toFixed(0)}°</b> 太斜，球容易被頂著走而不是滑進去（建議 60° 以內，加長導板可改善）`));
+  o.push(li('info','i',`上升速度 <b>${d.v.toFixed(0)} mm/s</b>；一顆球從進管到出口 <b>${d.tPer.toFixed(1)} 秒</b>；每秒最多送 <b>${d.thr.toFixed(2)} 顆</b>`));
+  o.push(d.len<=LIMIT?li('ok','✓',`全長 <b>${d.len.toFixed(0)} mm</b>（限 300）`):li('bad','✕',`全長 <b>${d.len.toFixed(0)} mm</b>，超過 300；可縮短導板或把螺旋往後斜`));
+  o.push(d.wid<=LIMIT?li('ok','✓',`全寬 <b>${d.wid.toFixed(0)} mm</b>；一次掃過 <b>${b.W} mm</b>`):li('bad','✕',`全寬 <b>${d.wid.toFixed(0)} mm</b>，超過 300`));
+  o.push(li('info','i',`螺旋轉固定圈數＝送出固定顆數，可以用來控制每次倒幾顆球`));
+  $('ckB').innerHTML=o.join('');
+}
+
+/* ===== 參數表單 ===== */
+function buildForm(id,F,obj,cls,onCh){
+  const f=$(id);f.innerHTML='';
+  for(const x of F){const r=document.createElement('div');
+    if(x.chk){r.className='row chk';r.innerHTML=`<input type="checkbox" id="${cls}_${x.k}"${obj[x.k]?' checked':''}><label for="${cls}_${x.k}">${x.l}</label>`;
+      r.querySelector('input').addEventListener('change',e=>{obj[x.k]=e.target.checked;onCh();});}
+    else{r.className='row';r.innerHTML=`<label for="${cls}_${x.k}">${x.l}</label><output>${obj[x.k]} ${x.u}</output><input type="range" id="${cls}_${x.k}" min="${x.min}" max="${x.max}" step="${x.step}" value="${obj[x.k]}">`;
+      r.querySelector('input').addEventListener('input',e=>{obj[x.k]=parseFloat(e.target.value);r.querySelector('output').textContent=obj[x.k]+' '+x.u;onCh();});}
+    f.appendChild(r);}
+}
+
+/* ===== 側視尺寸圖 ===== */
+function prepCanvas(c){const dpr=Math.min(2,window.devicePixelRatio||1),W=c.clientWidth,H=c.clientHeight;
+  if(c.width!==Math.round(W*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);}
+  const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);return {ctx,W,H};}
+function frame(ctx,W,H,x0,x1){const sc=Math.max(0.01,Math.min(W/(x1-x0),(H-30)/260)); /* 畫布還沒展開時避免負值 */const ox=(W-(x1-x0)*sc)/2-x0*sc,oy=H-22;
+  return {X:x=>ox+x*sc,Y:y=>oy-y*sc,sc};}
+function dimLine(ctx,x1,y1,x2,y2,txt,col){ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  for(const [x,y] of [[x1,y1],[x2,y2]]){ctx.beginPath();ctx.arc(x,y,2,0,7);ctx.fill();}
+  ctx.font='12px "Share Tech Mono",monospace';ctx.fillText(txt,(x1+x2)/2+5,(y1+y2)/2-4);}
+function drawBody(ctx,T){
+  ctx.fillStyle='rgba(201,162,107,.18)';ctx.strokeStyle='#8a7350';ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.rect(T.X(REAR),T.Y(PT),(FRONT-REAR)*T.sc,(PT-PB)*T.sc);ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.arc(T.X(0),T.Y(WHEEL_R),WHEEL_R*T.sc,0,7);ctx.fillStyle='rgba(166,124,74,.6)';ctx.fill();ctx.stroke();
+  ctx.fillStyle='#8b6a3e';ctx.fillRect(0,T.Y(0),9999,30);
+}
+function drawDimA(){
+  const {ctx,W,H}=prepCanvas($('dimA')),a=P.A,d=derA();
+  const T=frame(ctx,W,H,REAR-20,d.axX+d.Rh+30);drawBody(ctx,T);
+  const cx=T.X(d.axX),cy=T.Y(a.H);
+  ctx.strokeStyle='rgba(103,232,249,.9)';ctx.lineWidth=2.5;ctx.beginPath();
+  ctx.arc(cx,cy,d.Rh*T.sc,-(d.thLip-Math.PI/2),-(200*Math.PI/180-Math.PI/2),true);ctx.stroke();
+  ctx.fillStyle='#e2e8f0';ctx.beginPath();ctx.arc(cx,cy,a.rd*T.sc,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(103,232,249,.5)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx-0.3*d.Lp*T.sc,cy+0.95*(a.H-2)*T.sc);ctx.lineTo(cx-0.3*d.Lp*T.sc+30*T.sc,T.Y(1));ctx.stroke();
+  ctx.fillStyle='#f8fafc';ctx.strokeStyle='#cbd5e1';ctx.beginPath();ctx.arc(T.X(FRONT-28),T.Y(BALL_R),BALL_R*T.sc,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(T.X(d.axX+d.Rh+5),T.Y(BALL_R),BALL_R*T.sc,0,7);ctx.fill();
+  dimLine(ctx,cx+d.Rh*T.sc+18,T.Y(0),cx+d.Rh*T.sc+18,cy,`軸高 ${a.H}`,'#f5a524');
+  dimLine(ctx,cx,cy,cx+Math.sin(d.thLip)*d.Rh*T.sc,cy+Math.cos(d.thLip)*d.Rh*T.sc,`罩半徑 ${d.Rh}`,'#67e8f9');
+  dimLine(ctx,cx-6,T.Y(0),cx-6,cy+a.rd*T.sc,`淨空 ${d.under}`,d.under>=43?'#34d399':'#f43f5e');
+  ctx.fillStyle='#8796b4';ctx.font='11px "Share Tech Mono",monospace';ctx.fillText('側視（車頭朝右）・單位 mm',8,14);
+}
+function drawDimB(){
+  const {ctx,W,H}=prepCanvas($('dimB')),b=P.B,d=derB();
+  const T=frame(ctx,W,H,Math.min(REAR,d.top.x-d.tubeR)-20,Math.max(d.tipX,d.xt+d.tubeR)+30);drawBody(ctx,T);
+  // 導板（側視只看得到下緣）
+  ctx.fillStyle='rgba(34,211,238,.25)';ctx.fillRect(T.X(d.xt),T.Y(30),(b.Lw)*T.sc,30*T.sc);
+  // 管
+  const nx=-d.dir.y,ny=d.dir.x;
+  const p=(s,o)=>[T.X(d.xt+d.dir.x*s+nx*o),T.Y(d.dir.y*s+ny*o)];
+  ctx.strokeStyle='rgba(203,213,225,.8)';ctx.lineWidth=1.5;
+  for(const o of [-d.tubeR,d.tubeR]){ctx.beginPath();ctx.moveTo(...p(0,o));ctx.lineTo(...p(d.tubeLen,o));ctx.stroke();}
+  ctx.strokeStyle='rgba(34,211,238,.9)';ctx.lineWidth=1.5;
+  for(let s=0;s<d.tubeLen;s+=b.pitch){ctx.beginPath();ctx.moveTo(...p(s,-b.ID/2+1));ctx.lineTo(...p(s+b.pitch/2,b.ID/2-1));ctx.stroke();}
+  ctx.fillStyle='#f8fafc';const bp=p(Math.min(d.tubeLen-BALL_R,b.pitch*0.9),b.shaft/2+BALL_R-b.ID/2+b.ID/2*0);
+  ctx.beginPath();ctx.arc(bp[0],bp[1],BALL_R*T.sc,0,7);ctx.fill();
+  dimLine(ctx,T.X(Math.max(d.tipX,d.xt+d.tubeR)+12),T.Y(0),T.X(Math.max(d.tipX,d.xt+d.tubeR)+12),T.Y(b.outH),`出球高 ${b.outH}`,'#22d3ee');
+  ctx.fillStyle='#8796b4';ctx.font='11px "Share Tech Mono",monospace';
+  ctx.fillText(`側視（車頭朝右）・螺距 ${b.pitch}・管長 ${d.tubeLen.toFixed(0)} mm`,8,14);
+}
+
+/* ===== Three.js ===== */
+const cv=$('c3d'),view=$('view');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(35,1,5,30000);
+scene.add(new THREE.HemisphereLight(0xbcd4ff,0x2a1c10,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(400,900,600);scene.add(sun);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:.05},o));
+const MAT={wood:M(0xc9a26b),base:M(0xb08550),mdf:M(0xa67c4a),gb:M(0xdbe7f5,{transparent:true,opacity:.55}),
+  clear:M(0x9ee7f5,{transparent:true,opacity:.28,side:THREE.DoubleSide,roughness:.2}),soft:M(0x67e8f9,{transparent:true,opacity:.6,side:THREE.DoubleSide}),
+  flight:M(0x22d3ee,{side:THREE.DoubleSide,roughness:.4}),axle:M(0x9ca3af,{metalness:.6,roughness:.3}),ball:M(0xf8fafc,{roughness:.35}),
+  floor:M(0xd6b37e),post:M(0xa67c4a),drum:M(0xe2e8f0)};
+const accMat={A:M(0xf5a524,{emissive:0x5a3a00}),B:M(0x22d3ee,{emissive:0x064e5c})};
+const box=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);return o;};
+const cylZ=(r,len,m,x,y,z,seg=32)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,seg),m);o.rotation.x=Math.PI/2;o.position.set(x,y,z);return o;};
+function dispose(o){o.traverse(n=>{if(n.geometry)n.geometry.dispose();});}
+
+// 場地
+scene.add(box(2200,18,1100,MAT.floor,600,-9,0));
+for(let x=-450;x<=1650;x+=60){scene.add(box(14,40,14,MAT.post,x,20,540));scene.add(box(14,40,14,MAT.post,x,20,-540));}
+
+function buildBody(k){
+  const g=new THREE.Group();
+  for(const z of [INNER_W/2+1.5,-INNER_W/2-1.5])g.add(box(FRONT-REAR,PT-PB,3,MAT.wood,(FRONT+REAR)/2,(PT+PB)/2,z));
+  g.add(box(FRONT-REAR,3,INNER_W,MAT.base,(FRONT+REAR)/2,PB+1.5,0));
+  g.add(box(3,PT-PB-30,INNER_W,MAT.wood,REAR-1.5,(PT+PB)/2+5,0));
+  g.add(box(FRONT-REAR,2,14,accMat[k],(FRONT+REAR)/2,PT+1,INNER_W/2+1.5));
+  const wheels=[];
+  for(const z of [INNER_W/2+11,-INNER_W/2-11]){const w=new THREE.Group();w.position.set(0,WHEEL_R,z);
+    w.add(cylZ(WHEEL_R,4,MAT.mdf,0,0,0,48));w.add(box(80,5,5.5,accMat[k],0,0,0));g.add(w);wheels.push(w);}
+  for(const z of [INNER_W/2-18,-INNER_W/2+18])g.add(box(42,24,30,MAT.gb,8,WHEEL_R+4,z));
+  // 前端支撐小輪
+  for(const z of [INNER_W/2-12,-INNER_W/2+12])g.add(cylZ(14,6,MAT.mdf,FRONT-12,14,z,24));
+  return {g,wheels};
+}
+/* A：罩子＋滾刷 */
+let carA=null;
+function buildA(){
+  if(carA){scene.remove(carA.g);dispose(carA.g);}
+  const a=P.A,d=derA(),b=buildBody('A');const g=b.g;
+  const roller=new THREE.Group();roller.position.set(d.axX,a.H,0);
+  roller.add(cylZ(a.rd,a.width,MAT.drum,0,0,0,32));
+  roller.add(cylZ(1.5,a.width+(a.internal?20:60),MAT.axle,0,0,0,8));
+  if(a.internal){const gbx=box(40,Math.min(2*a.rd-4,25),Math.min(60,a.width-20),MAT.gb,0,0,0);roller.add(gbx);} // 示意：藏在滾筒內
+  else g.add(box(34,26,40,MAT.gb,d.axX-8,a.H,a.width/2+22));
+  const arms=[];
+  for(let i=0;i<2;i++){const g1=new THREE.Group(),g2=new THREE.Group();const n=Math.max(3,Math.round(a.width/26));
+    for(let j=0;j<n;j++){const z=-a.width/2+a.width*(j+0.5)/n;const gm=new THREE.BoxGeometry(1.5,1,a.width/n-6);gm.translate(0,0.5,0);
+      const m1=new THREE.Mesh(gm,MAT.soft);m1.position.z=z;g1.add(m1);const m2=new THREE.Mesh(gm,MAT.soft);m2.position.z=z;g2.add(m2);}
+    roller.add(g1);roller.add(g2);arms.push({g1,g2});}
+  g.add(roller);
+  // 罩子（透明塑膠片）
+  const hg=new THREE.CylinderGeometry(d.Rh,d.Rh,a.width+8,40,1,true,d.thLip,200*Math.PI/180-d.thLip);
+  const hood=new THREE.Mesh(hg,MAT.clear);hood.rotation.x=Math.PI/2;hood.position.set(d.axX,a.H,0);g.add(hood);
+  for(const z of [a.width/2+4,-a.width/2-4]){const sg=new THREE.CircleGeometry(d.Rh,32,-Math.PI/2+d.thLip,200*Math.PI/180-d.thLip);
+    const side=new THREE.Mesh(sg,MAT.clear);side.rotation.z=0;side.position.set(d.axX,a.H,z);side.rotation.set(0,0,-Math.PI);g.add(side);}
+  // 連接罩子與車身的支架
+  g.add(box(Math.max(4,d.axX-FRONT+4),4,a.width+8,MAT.wood,(FRONT+d.axX)/2,a.H+d.Rh*0.92,0));
+  g.position.z=LANE.A;scene.add(g);
+  carA={g,wheels:b.wheels,arms,d};
+}
+function updArmsA(ang){
+  const a=P.A,d=carA.d;
+  carA.arms.forEach((A,i)=>{const t=ang+i*Math.PI,dx=Math.sin(t),dy=-Math.cos(t),floor=-a.H+0.5;
+    let l1=d.Lp,l2=0; if(dy<0){const tf=-floor/(-dy)*1;const tt=(a.H-0.5)/(-dy);if(tt<d.Lp){l1=tt;l2=d.Lp-tt;}}
+    A.g1.position.set(0,0,0);A.g1.rotation.z=t+Math.PI;A.g1.scale.y=Math.max(.001,l1);
+    A.g2.visible=l2>0.5;A.g2.position.set(dx*l1,dy*l1,0);A.g2.rotation.z=-Math.PI/2;A.g2.scale.y=Math.max(.001,l2);});
+}
+/* B：導板＋螺旋 */
+let carB=null;
+function helixGeo(turns,pitch,ri,ro){
+  const seg=Math.max(24,Math.round(turns*40)),pos=[],idx=[];
+  for(let i=0;i<=seg;i++){const t=i/seg*turns,a=t*2*Math.PI,y=t*pitch;
+    pos.push(ri*Math.cos(a),y,ri*Math.sin(a),ro*Math.cos(a),y,ro*Math.sin(a));
+    if(i<seg){const q=i*2;idx.push(q,q+1,q+2,q+1,q+3,q+2);}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
+}
+function buildB(){
+  if(carB){scene.remove(carB.g);dispose(carB.g);}
+  const b=P.B,d=derB(),bd=buildBody('B');const g=bd.g;
+  // 導板
+  for(const s of [1,-1]){const dz=d.zout-d.zin,L=Math.hypot(b.Lw,dz);
+    const w=box(L,45,3,MAT.clear,d.xt+b.Lw/2,22.5,s*(d.zin+dz/2));w.rotation.y=-s*Math.atan2(dz,b.Lw);g.add(w);
+    const e=box(L,3,4,accMat.B,d.xt+b.Lw/2,46,s*(d.zin+dz/2));e.rotation.y=w.rotation.y;g.add(e);}
+  // 螺旋管
+  const tube=new THREE.Group();tube.position.set(d.xt,0,0);tube.rotation.z=Math.PI/2-d.al;
+  const tm=new THREE.Mesh(new THREE.CylinderGeometry(d.tubeR,d.tubeR,d.tubeLen-30,32,1,true),MAT.clear);tm.position.y=30+(d.tubeLen-30)/2;tube.add(tm);
+  const spin=new THREE.Group();
+  if(b.shaft>0){const sh=new THREE.Mesh(new THREE.CylinderGeometry(b.shaft/2,b.shaft/2,d.tubeLen,12),MAT.axle);sh.position.y=d.tubeLen/2;spin.add(sh);}
+  spin.add(new THREE.Mesh(helixGeo(d.tubeLen/b.pitch,b.pitch,Math.max(1,b.shaft/2),b.ID/2-1),MAT.flight));
+  tube.add(spin);
+  tube.add(box(34,26,40,MAT.gb,0,d.tubeLen+14,0));
+  g.add(tube);
+  // 出球滑道
+  const ch0={x:d.top.x,y:d.top.y},ch1={x:30,y:PT-10};const cl=Math.hypot(ch1.x-ch0.x,ch1.y-ch0.y);
+  const ch=box(cl,3,46,MAT.clear,(ch0.x+ch1.x)/2,(ch0.y+ch1.y)/2,0);ch.rotation.z=Math.atan2(ch1.y-ch0.y,ch1.x-ch0.x);g.add(ch);
+  g.position.z=LANE.B;scene.add(g);
+  carB={g,wheels:bd.wheels,spin,d};
+}
+const markerGeo=new THREE.SphereGeometry(BALL_R,20,14);
+const balls={A:[],B:[]};
+for(const k of ['A','B'])for(let i=0;i<8;i++){const m=new THREE.Mesh(markerGeo,MAT.ball);scene.add(m);balls[k].push({m});}
+
+/* ===== 模擬狀態 ===== */
+let carX=-300,running=false,started=false,vCar=150,angA=0,spinB=0,queueEnter=0;
+function resetSim(){
+  carX=-300;running=false;angA=0;
+  for(const k of ['A','B'])balls[k].forEach((b,i)=>{b.st='field';b.wx=BALLS[i][0];b.wz=BALLS[i][1];b.x=0;b.y=BALL_R;b.z=0;b.s=0;b.t=0;b.slot=-1;});
+  slotNext={A:0,B:0};lastLiftS=Infinity;updPlay();
+}
+let slotNext={A:0,B:0},lastLiftS=Infinity;
+function stepA(dt){
+  const a=P.A,d=derA();
+  for(const b of balls.A){
+    if(b.st==='field'){const rx=b.wx-carX;
+      if(Math.abs(b.wz)<=a.width/2-4&&rx<=d.axX+d.Rh-8&&rx>FRONT){b.st='in';b.x=rx;b.z=b.wz;}
+      else if(Math.abs(b.wz)<BODY_W/2+BALL_R&&rx<FRONT+BALL_R+5&&rx>REAR-BALL_R){b.wz=Math.sign(b.wz||1)*(BODY_W/2+BALL_R+2);} // 被車身推開
+    }else if(b.st==='in'){b.x-=(vCar+260)*dt; b.z+=(-b.z)*Math.min(1,dt*1.5);
+      if(b.x<=FRONT-25){b.st='drop';b.slot=slotNext.A++%SLOTS.length;b.t=0;b.fx=b.x;b.fz=b.z;}}
+    else if(b.st==='drop'){b.t=Math.min(1,b.t+dt*2.5);const s=SLOTS[b.slot];b.x=b.fx+(s.x-b.fx)*b.t;b.z=b.fz+(s.z-b.fz)*b.t;b.y=BALL_R+(s.y-BALL_R)*b.t+Math.sin(b.t*Math.PI)*12;if(b.t>=1)b.st='stored';}
+  }
+}
+function stepB(dt){
+  const b=P.B,d=derB(),v=d.v;
+  // 管內上升
+  let minS=Infinity;
+  for(const q of balls.B)if(q.st==='lift'){q.s+=v*dt;if(q.s<minS)minS=q.s;
+    if(q.s>=d.tubeLen){q.st='drop';q.t=0;q.slot=slotNext.B++%SLOTS.length;q.fx=d.top.x;q.fy=d.top.y;q.fz=0;}}
+  const free=minS>=b.pitch;
+  // 漏斗內排隊
+  const fun=balls.B.filter(q=>q.st==='funnel').sort((p,q)=>p.x-q.x);
+  let gate=d.xt+2;
+  fun.forEach((q,i)=>{
+    q.x-=vCar*dt;
+    const zw=d.zin+(d.zout-d.zin)*Math.max(0,Math.min(1,(q.x-d.xt)/b.Lw))-BALL_R;
+    if(Math.abs(q.z)>Math.max(0,zw))q.z=Math.sign(q.z)*Math.max(0,zw);
+    if(q.x<d.xt+50)q.z+=(-q.z)*Math.min(1,dt*6);
+    if(q.x<gate)q.x=gate;
+    if(i===0&&free&&q.x<=d.xt+3&&Math.abs(q.z)<4){q.st='lift';q.s=0;minS=0;}
+    gate=q.x+2*BALL_R+1;
+  });
+  for(const q of balls.B){
+    if(q.st==='field'){const rx=q.wx-carX;
+      if(Math.abs(q.wz)<=d.zout&&rx<=d.tipX&&rx>d.xt-BALL_R){q.st='funnel';q.x=rx;q.z=q.wz;}
+      else if(Math.abs(q.wz)<BODY_W/2+BALL_R&&rx<FRONT+BALL_R+5&&rx>REAR-BALL_R){q.wz=Math.sign(q.wz||1)*(BODY_W/2+BALL_R+2);}}
+    else if(q.st==='drop'){q.t=Math.min(1,q.t+dt*1.6);const s=SLOTS[q.slot];q.x=q.fx+(s.x-q.fx)*q.t;q.z=q.fz+(s.z-q.fz)*q.t;q.y=q.fy+(s.y-q.fy)*q.t+Math.sin(q.t*Math.PI)*15;if(q.t>=1)q.st='stored';}
+  }
+}
+function placeBalls(){
+  const dB=derB();
+  for(const k of ['A','B'])for(const q of balls[k]){
+    let x,y,z;
+    if(q.st==='field'){x=q.wx;y=BALL_R;z=LANE[k]+q.wz;}
+    else if(q.st==='lift'){const nx=-dB.dir.y,ny=dB.dir.x,off=Math.max(BALL_R,P.B.shaft/2+BALL_R+0.5)-0; // 球貼著擋條、偏離中心軸
+      const s=q.s+BALL_R;x=carX+dB.xt+dB.dir.x*s+nx*(off-BALL_R+0.01);y=dB.dir.y*s+ny*(off-BALL_R)+ (dB.al>1.5?0:0);
+      z=LANE.B+(P.B.shaft>0?-(P.B.shaft/2+BALL_R-2):0);}
+    else if(q.st==='in'){x=carX+q.x;y=BALL_R;z=LANE[k]+q.z;}
+    else if(q.st==='funnel'){x=carX+q.x;y=BALL_R;z=LANE[k]+q.z;}
+    else{x=carX+q.x;y=q.y;z=LANE[k]+q.z;}
+    q.m.position.set(x,y,z);
+  }
+}
+
+/* ===== 相機 ===== */
+const camS={az:0.75,el:0.45,dist:1700,tx:0,ty:60};
+const VIEWS={oblique:{az:0.75,el:0.45,dist:1700},side:{az:0.0,el:0.06,dist:1500},top:{az:0.001,el:1.45,dist:1900}};
+function placeCam(){camS.tx=carX+80;const {az,el,dist}=camS;camera.position.set(camS.tx+dist*Math.cos(el)*Math.sin(az),camS.ty+dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));camera.lookAt(camS.tx,camS.ty,0);}
+const ptrs=new Map();let pinch0=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(ptrs.size===2){const [p,q]=[...ptrs.values()];pinch0=Math.hypot(p.x-q.x,p.y-q.y);}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const p=ptrs.get(e.pointerId);
+  if(ptrs.size===1){camS.az-=(e.clientX-p.x)*0.006;camS.el=Math.min(1.5,Math.max(-0.05,camS.el+(e.clientY-p.y)*0.005));}
+  p.x=e.clientX;p.y=e.clientY;if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0>0)camS.dist=Math.min(4000,Math.max(400,camS.dist*pinch0/d));pinch0=d;}setViewBtn(null);});
+const endP=e=>{ptrs.delete(e.pointerId);pinch0=0;};cv.addEventListener('pointerup',endP);cv.addEventListener('pointercancel',endP);
+cv.addEventListener('wheel',e=>{e.preventDefault();camS.dist=Math.min(4000,Math.max(400,camS.dist*(1+Math.sign(e.deltaY)*0.08)));},{passive:false});
+function setViewBtn(v){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===v));}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{Object.assign(camS,VIEWS[b.dataset.view]);setViewBtn(b.dataset.view);});
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();drawDimA();drawDimB();}
+new ResizeObserver(resize).observe(view);
+
+/* ===== 控制 ===== */
+function updPlay(){$('bPlay').textContent=running?'⏸ 暫停':'▶ 開始';}
+$('bPlay').onclick=()=>{if(carX>1600)resetSim();started=true;running=!running;updPlay();};
+$('bReset').onclick=()=>{resetSim();};
+$('vCar').addEventListener('input',e=>{vCar=+e.target.value;$('oCar').textContent=vCar+' mm/s';});
+window.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();$('bPlay').click();}else if(e.key==='r'||e.key==='R')resetSim();});
+function changedA(){buildA();checksA();drawDimA();}
+function changedB(){buildB();checksB();drawDimB();for(const q of balls.B)if(q.st==='lift'&&q.s>derB().tubeLen)q.s=derB().tubeLen;}
+buildForm('fmA',FA,P.A,'a',changedA);buildForm('fmB',FB,P.B,'b',changedB);
+
+/* ===== 主迴圈 ===== */
+const clock=new THREE.Clock(),vt=new THREE.Vector3();
+function tag(el,obj,h){vt.set(40,h,0);obj.localToWorld(vt);vt.project(camera);el.style.display=vt.z<1?'block':'none';
+  el.style.left=((vt.x+1)/2*view.clientWidth)+'px';el.style.top=((1-vt.y)/2*view.clientHeight)+'px';}
+let tick=0;
+function animate(){
+  requestAnimationFrame(animate);
+  let dt=clock.getDelta();if(dt>0.1)dt=0.1; // 每幀只取一次
+  if(started&&running){carX+=vCar*dt;if(carX>1650){running=false;updPlay();}
+    stepA(dt);stepB(dt);angA-=dt*5;spinB+=dt*P.B.rpm/60*2*Math.PI;}
+  carA.g.position.x=carX;carB.g.position.x=carX;
+  for(const w of [...carA.wheels,...carB.wheels])w.rotation.z=-carX/WHEEL_R;
+  updArmsA(angA);carB.spin.rotation.y=-spinB;
+  placeBalls();placeCam();renderer.render(scene,camera);
+  tag($('tagA'),carA.g,330);tag($('tagB'),carB.g,330);
+  if(++tick%10===0){
+    const nA=balls.A.filter(q=>q.st==='stored'||q.st==='drop').length, nB=balls.B.filter(q=>q.st==='stored'||q.st==='drop').length;
+    const qB=balls.B.filter(q=>q.st==='funnel').length,lB=balls.B.filter(q=>q.st==='lift').length;
+    $('scA').textContent=`A 收到 ${nA} / 8`;
+    $('scB').textContent=`B 收到 ${nB} / 8`+(qB||lB?`（管內 ${lB}・排隊 ${qB}）`:'');
+  }
+}
+buildA();buildB();checksA();checksB();resetSim();resize();animate();
+})();
+</script>
+</body></html>
