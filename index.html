@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PowerTech 研發站</title>
-<meta name="claude:search" content="PowerTech 競賽練習與製作網站，把觸控組仿生獸比例模擬器、遙控組清道達人與三分高手模擬器、1:1 製作圖和齒輪盒組裝教學集中在一個入口。從首頁選作品，在同一頁內切換。深灰底、金橘強調色。">
+<meta name="claude:search" content="PowerTech 教學網站：觸控組仿生獸比例模擬器與齒輪盒組裝教學，集中在一個入口。深灰底、金橘強調色。">
 <meta name="robots" content="noindex,nofollow">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@800&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
@@ -46,6 +46,10 @@ h2{font-size:24px;font-weight:900;margin:36px 0 2px}
 .open small{display:block;font-size:14px;color:var(--mut)}
 .fab{min-height:44px;border-top:1px solid var(--line);color:var(--acc);font-weight:700;font-size:15px}
 .fab:hover{background:#383E46}
+.credit{margin-left:auto;align-self:center;flex:none;padding:0 6px 0 14px;font-size:12.5px;color:var(--mut);white-space:nowrap}
+footer.cr{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);color:var(--mut);font-size:14px;line-height:1.8}
+footer.cr b{color:var(--fg)}
+@media(max-width:700px){.credit{display:none}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:90vw;background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:8px;font-weight:700;z-index:9}
 </style>
 </head>
@@ -56,8 +60,9 @@ h2{font-size:24px;font-weight:900;margin:36px 0 2px}
   <div id="frames"></div>
   <div id="home"><div class="in">
     <header><div class="crew">ZERO CREW</div><h1>PowerTech 研發站</h1>
-    <p>模擬器、製作圖和齒輪盒教學都在這裡。點一個作品就會在這一頁打開，上方選單隨時可以換。</p></header>
+    <p>觸控組比例模擬器和齒輪盒教學都在這裡。點一個作品就會在這一頁打開，上方選單隨時可以換。</p></header>
     <div id="groups"></div>
+    <footer class="cr"><b>開發：何政學（新北市立中正國中）｜提供：中正自造教育及科技中心</b><br>歡迎教學使用，請註明出處。</footer>
   </div></div>
 </main>
 <div id="toast" role="status" hidden></div>
@@ -72,28 +77,19 @@ const GROUPS=[
   {k:'ant',n:'螞蟻雄兵',d:'三節身體、腳數與接力實測',fab:1},
   {k:'train',n:'五分火車',d:'踏板與曲柄比例、接力實測',fab:1},
   {k:'bug',n:'蟲蟲危機',d:'曲柄換孔比較與一步一趨實測',fab:1}]},
- {id:'sweepers',name:'清道達人',note:'遙控組。先開模擬器練操作，再看收球機構怎麼做。',items:[
-  {k:'sweep',f:'sim',ev:'sweep',n:'清道達人模擬器',d:'照實機遙控器練習收球與倒球'},
-  {k:'manual',n:'收球製作圖',d:'收球新版製作書的圖面'},
-  {k:'intake',n:'收球 3D 比較',d:'不同收球機構並排看'},
-  {k:'seam',n:'接縫與轉向',d:'過場地接縫和轉彎的情形'}]},
- {id:'shooters',name:'三分高手',note:'遙控組。籃框尺寸每年不同，模擬器裡可以調。',items:[
-  {k:'three',f:'sim',ev:'three',n:'三分高手模擬器',d:'三種發射車型，練投球與補球'},
-  {k:'sf3d',n:'活塞砲管 3D',d:'砲管構造與動作'},
-  {k:'sfsim',n:'落點模擬',d:'調仰角和力道看落點'},
-  {k:'sfman',n:'砲管製作圖',d:'活塞砲管新版的圖面'}]},
  {id:'gearbox',name:'齒輪盒',note:'每一種作品都會用到。',items:[
   {k:'gb3d',n:'組裝與上油 3D',d:'逐步組裝、刮軸孔、上油位置與練習'},
   {k:'gear',n:'新齒輪盒講義',d:'零件、檔位與組裝說明'}]}
 ];
 GROUPS.forEach(g=>g.items=g.items.filter(i=>![].includes(i.k)));   /* 建置時拿掉的頁面 */
-const THUMBS={"tiger": "t/tiger.jpg", "mouse": "t/mouse.jpg", "ant": "t/ant.jpg", "train": "t/train.jpg", "bug": "t/bug.jpg", "sweep": "t/sweep.jpg", "manual": "t/manual.jpg", "intake": "t/intake.jpg", "seam": "t/seam.jpg", "three": "t/three.jpg", "sf3d": "t/sf3d.jpg", "sfsim": "t/sfsim.jpg", "sfman": "t/sfman.jpg", "gb3d": "t/gb3d.jpg", "gear": "t/gear.jpg"};
+const THUMBS={"tiger": "t/tiger.jpg", "mouse": "t/mouse.jpg", "ant": "t/ant.jpg", "train": "t/train.jpg", "bug": "t/bug.jpg", "gb3d": "t/gb3d.jpg", "gear": "t/gear.jpg"};
+const CREDIT_SHORT='何政學 開發｜中正自造教育及科技中心 提供';
 const PAGES=null;   /* 單一檔版：各頁內容；線上版為 null，改讀 p/ 資料夾 */
 const $=i=>document.getElementById(i);
 const ITEM={},GROUP={};
 GROUPS.forEach(g=>g.items.forEach(i=>{i.f=i.f||i.k;ITEM[i.k]=i;GROUP[i.k]=g;}));
 
-$('top').innerHTML='<button class="home" data-go="home">研發站首頁</button>'+GROUPS.map(g=>`<button data-go="${g.items[0].k}" data-g="${g.id}">${g.name}</button>`).join('');
+$('top').innerHTML='<button class="home" data-go="home">研發站首頁</button>'+GROUPS.map(g=>`<button data-go="${g.items[0].k}" data-g="${g.id}">${g.name}</button>`).join('')+'<span class="credit">'+CREDIT_SHORT+'</span>';
 $('groups').innerHTML=GROUPS.map(g=>`<section><h2>${g.name}</h2><p class="note">${g.note}</p><div class="grid">${g.items.map(i=>
  `<div class="item"><button class="open" data-go="${i.k}"><img src="${THUMBS[i.k]}" alt="" loading="lazy"><span><b>${i.n}</b><small>${i.d}</small></span></button>${i.fab?`<button class="fab" data-go="${i.k}" data-tab="fab">1:1 製作圖</button>`:''}</div>`).join('')}</div></section>`).join('');
 
